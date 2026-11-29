@@ -213,7 +213,6 @@ export class World {
     this.itemSpots = [];
     this.outsideItems = [];
     this.windows = [];
-    this.exitPoints = [];
     this.unitBase = 0;
     this.yb = 0;
     this.unitBuild = false;
@@ -624,7 +623,6 @@ export class World {
     this.itemSpots = [];
     this.outsideItems = [];
     this.windows = [];
-    this.exitPoints = [];
     this.stairs = [];
     this.hole = null;
     this.doorDefs = [];
@@ -733,25 +731,6 @@ export class World {
       return new NavGrid({ x0: -16.5, x1: 16.5, z0: -32.5, z1: -3.5 }, 0.25, navRects, 0.28);
     });
     this.nav = this.navs[0];
-    // snap hide spots that ended up next to furniture onto the nearest walkable cell
-    for (const room of this.rooms) {
-      const nav = this.navs[room.level] || this.nav;
-      room.hide = room.hide.map((h) => {
-        if (nav.isFreeWorld(h.x, h.z)) return h;
-        const c = nav.nearestFree(nav.ci(h.x), nav.cj(h.z), 6);
-        if (!c) return h;
-        const p = { x: nav.cx(c[0]), z: nav.cz(c[1]) };
-        return pointInRect(p.x, p.z, room.rect) ? p : h;
-      });
-    }
-    // how intruders leave the house
-    const zIn = L.z1 - 1.2;
-    if (duplex && floor === 1) {
-      this.exitPoints = [{ x: 0, z: zIn }, { x: 0, z: -11.25, direct: true }, { x: 2.3, z: -11.25, direct: true },
-        { x: 7.3, z: -11.25, direct: true }, { x: 7.6, z: -9.2, direct: true }, { x: 2, z: -6, direct: true }, { x: 0, z: -5, direct: true }];
-    } else {
-      this.exitPoints = [{ x: 0, z: zIn }, { x: 0, z: -9.5, direct: true }, { x: 0, z: -5.0, direct: true }];
-    }
   }
 
   buildUnit(L, primary, slabAbove, level = 0, ranged = false) {
@@ -1818,23 +1797,6 @@ export class World {
     }
     return L;
   }
-  /** The darkest reachable spot in the house, skipping some rooms. */
-  darkestSpot(excludeRooms = new Set()) {
-    let best = null, bl = Infinity;
-    for (const room of this.rooms) {
-      if (excludeRooms.has(room.id)) continue;
-      const nav = this.navs[room.level] || this.nav;
-      const cands = room.hide.filter((s) => nav.isFreeWorld(s.x, s.z)).map((s) => ({ ...s }));
-      for (let i = 0; i < 8; i++) cands.push(nav.randomPointIn(room.rect, 0.5));
-      for (const c of cands) {
-        if (!nav.isFreeWorld(c.x, c.z)) continue;
-        const l = this.lightAt(c.x, c.z, room.base) + Math.random() * 0.02;
-        if (l < bl) { bl = l; best = { room, x: c.x, z: c.z, light: l }; }
-      }
-    }
-    return best;
-  }
-
   /** Does rect r block someone with feet at feetY who is `height` tall (crouching = shorter)? */
   blocks(r, feetY, height = 1.7) { return r.active && !r.door && r.h > feetY + 0.36 && r.y0 < feetY + height; }
   resolveCircle(p, rad, feetY, height = 1.7) {

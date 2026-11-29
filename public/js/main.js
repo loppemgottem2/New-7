@@ -102,17 +102,13 @@ function checkGate() {
   if (!touch && fine && !sessionStorage.getItem('hoi_gate')) $('gate').classList.add('show');
 }
 
-// menu scenery: grandpa glaring out of the living room window, lights on
+// menu scenery: the neighbor glaring out of the living room window, lights on
 function setupMenuActors() {
-  const gp = buildHumanoid(INTRUDER_LOOKS.grandpa);
-  gp.root.position.set(-4.9, 0, -12.75);
-  gp.root.rotation.y = 0;
-  scene.add(gp.root);
-  const gm = buildHumanoid(INTRUDER_LOOKS.grandma);
-  gm.root.position.set(4.3, 0, -12.7);
-  gm.root.rotation.y = -0.2;
-  scene.add(gm.root);
-  menuActors = [gp, gm];
+  const nb = buildHumanoid(INTRUDER_LOOKS.neighbor);
+  nb.root.position.set(-4.9, 0, -12.75);
+  nb.root.rotation.y = 0;
+  scene.add(nb.root);
+  menuActors = [nb];
   world.setInter('sw_living', true);
   world.setInter('sw_bed1', true);
 }

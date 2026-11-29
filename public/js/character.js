@@ -29,21 +29,9 @@ export const DEFAULT_LOOK = {
   pantsColor: '#34507a', shoesColor: '#f2f2f2', acc: 'none', accColor: '#c0392b', age: 'adult',
 };
 
-/** Fixed looks for each intruder type. */
+/** Fixed look for the intruder (the neighbor). */
 export const INTRUDER_LOOKS = {
-  grandpa: {
-    body: 'm', skin: '#e9bf9c', hair: 'balding', hairColor: '#e4e4e0', eyes: 'narrow', eyeColor: '#3a3a3a',
-    brows: 'angrythick', browColor: '#f2f2f0', mouth: 'frown', facial: 'mustache', top: 'cardigan', topColor: '#6e5a3c',
-    innerColor: '#d9d2bf', pants: 'pants', pantsColor: '#5d574d', shoesColor: '#4a3020', acc: 'glasses', accColor: '#2a2a2a',
-    age: 'old',
-  },
-  grandma: {
-    body: 'f', skin: '#f3cdb2', hair: 'bun', hairColor: '#a9a9b4', eyes: 'sleepy', eyeColor: '#4b6a8a',
-    brows: 'sad', browColor: '#b8b8bc', mouth: 'neutral', facial: 'none', top: 'dress', topColor: '#b05a7a',
-    pants: 'skirt', pantsColor: '#b05a7a', shoesColor: '#3a2a2a', acc: 'glasses', accColor: '#8a6a3a', age: 'old',
-    shawl: '#e8dcc8', pearls: true,
-  },
-  hider: {
+  neighbor: {
     body: 'm', skin: '#cf9a70', hair: 'messy', hairColor: '#55483d', eyes: 'narrow', eyeColor: '#1a1a1a',
     brows: 'angry', mouth: 'neutral', facial: 'stubble', top: 'sweater', topColor: '#6b4524', pants: 'jeans',
     pantsColor: '#3a5072', shoesColor: '#2b2118', acc: 'none', age: 'middle',
@@ -562,7 +550,7 @@ export function flashRig(rig) {
   // no red hit flash
 }
 
-const ACTION_DUR = { swing: 0.45, punch: 0.35, throw: 0.55, grenade: 0.6, use: 0.9, lift: 0.6, axe: 0.55, give: 0.6, wave: 1.2 };
+const ACTION_DUR = { swing: 0.45, punch: 0.35, throw: 0.55, grenade: 0.6, use: 0.9, lift: 0.6, wave: 1.2 };
 export function actionDuration(a) { return ACTION_DUR[a] || 0.5; }
 
 export function startAction(rig, action) {
@@ -630,7 +618,7 @@ export function animateRig(rig, dt) {
   if (rig.held) {
     // held upright normally; during a swing the weapon swings out in line with the arm so it reaches forward
     let rx = rig.heldType === 'flashlight' ? 2.95 : Math.PI / 2; // a flashlight points forward like a real one
-    if (a.action === 'swing' || a.action === 'axe') {
+    if (a.action === 'swing') {
       const p = a.actionP;
       const k = p < 0.25 ? p / 0.25 : p < 0.72 ? 1 : Math.max(0, 1 - (p - 0.72) / 0.28);
       rx += (2.9 - rx) * k;
@@ -652,8 +640,7 @@ export function animateRig(rig, dt) {
   if (a.action) {
     const p = a.actionP;
     switch (a.action) {
-      case 'swing':
-      case 'axe': {
+      case 'swing': {
         // wind up high and to the right, then drive diagonally across to the center in front with the arm
         // fully extended (max reach), torso twisting into the hit, then follow through
         const ease = (x) => x * x * (3 - 2 * x);
@@ -698,11 +685,6 @@ export function animateRig(rig, dt) {
         rsx = -0.5 - e * 1.0; rex = -0.5 - e * 1.6; rsz = 0.3 * e;
         break;
       }
-      case 'give': {
-        const e = Math.sin(Math.min(1, p) * Math.PI);
-        rsx = -0.5 - e * 0.9; rex = -0.3; lsx = -0.5 - e * 0.9; lex = -0.3;
-        break;
-      }
       case 'lift': {
         const e = Math.sin(Math.min(1, p) * Math.PI);
         spineX += e * 0.7; lsx = rsx = -1.2 - p * 1.6; lex = rex = -0.3;
@@ -716,13 +698,10 @@ export function animateRig(rig, dt) {
     }
   }
   // attacks aim up or down with where you're looking (same animation, just angled)
-  if (a.action === 'swing' || a.action === 'axe' || a.action === 'punch' || a.action === 'grenade') {
+  if (a.action === 'swing' || a.action === 'punch' || a.action === 'grenade') {
     const aim = Math.max(-0.9, Math.min(0.9, a.pitch || 0));
     rsx += aim * 0.95;
     spineX += aim * 0.25;
-  }
-  if (a.cower) { // grandma cowering
-    lsx = rsx = -2.2; lex = rex = -1.9; lsz = 0.35; rsz = -0.35; spineX += 0.25; headX = 0.3;
   }
 
   rig.spine.rotation.x = damp(rig.spine.rotation.x, spineX, k, dt);

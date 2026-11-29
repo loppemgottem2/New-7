@@ -7,15 +7,15 @@ import { Intruder, TYPES, TYPE_CODES } from './ai.js';
 import { HOTBAR, BAG } from './ui.js';
 import { sfx, setAmbience } from './audio.js';
 import { speak, stopVoices } from './voice.js';
-import { clamp, damp, angDamp, rand, pick, shuffle, circleRect } from './util.js';
+import { clamp, damp, angDamp, rand, pick, circleRect } from './util.js';
 import { capsuleHitsRig, sphereHitsRig, startRagdoll, updateRagdoll, stopRagdoll, jointPositions, limbCapsules } from './physics.js';
 
 const PART_MUL = { head: 1.6, torso: 1.0, arm: 0.75, leg: 0.8 };
-const STRIKE = { swing: [0.3, 0.72], punch: [0.2, 0.6], axe: [0.3, 0.72] };
+const STRIKE = { swing: [0.3, 0.72], punch: [0.2, 0.6] };
 
 const INV_SIZE = HOTBAR + BAG;
 const GRAV = 20;
-const ACTS = ['swing', 'punch', 'grenade', 'use', 'give', 'wave'];
+const ACTS = ['swing', 'punch', 'grenade', 'use', 'wave'];
 const SNAP_RATE = 0.1;
 const STATE_RATE = 1 / 12;
 const _v = new THREE.Vector3();
@@ -315,11 +315,6 @@ export class Game {
         if (left > 0) this.requestDrop(e.type, left);
         break;
       }
-      case 'took': {
-        if (!host) return;
-        this.removeFromInventory(e.type, 1);
-        break;
-      }
       case 'gren': if (host) this.spawnGrenade(e); break;
       case 'boom': if (host) this.onBoom(e); break;
       case 'dmg': if (host) this.applyDamage(e); break;
@@ -364,7 +359,7 @@ export class Game {
       seen.add(id);
       let i = this.intruders.get(id);
       if (!i) {
-        i = new Intruder(this, id, TYPE_CODES[s[1]] || 'grandpa', s[2], s[3], s[5], 0.5, s[4]);
+        i = new Intruder(this, id, TYPE_CODES[s[1]] || 'neighbor', s[2], s[3], s[5], 0.5, s[4]);
         this.intruders.set(id, i);
         i.applySnap(s, true);
       } else i.applySnap(s, first);
@@ -534,7 +529,7 @@ export class Game {
   hostToast(t, c = '', d = 2800, snd) { this.bcast({ e: 'toast', t, c, d, snd }); }
   hostDamagePlayer(pid, amount, x, z, src) { this.sendTo(pid, { e: 'dmg', a: Math.round(amount), x, z, s: src }); }
 
-  /** A squatter lobs a grenade it picked up at a player. */
+  /** The neighbor lobs a grenade it picked up at a player. */
   hostIntruderGrenade(intr, tgt) {
     const sx = intr.x + Math.sin(intr.rot) * 0.4, sz = intr.z + Math.cos(intr.rot) * 0.4, sy = intr.y + 1.6;
     const ang = rand(0, Math.PI * 2), spread = rand(0, 1) * (0.5 + (1 - intr.diff) * 1.5);
@@ -550,13 +545,8 @@ export class Game {
   hostIntruderDown(intr, how, byId) {
     this.clearedTotal++;
     const name = TYPES[intr.type].name;
-    let msg;
-    if (how === 'killed') {
-      const who = byId === this.myId ? this.name : this.remotes.get(byId)?.name;
-      msg = who ? `${who} took down ${name}!` : `${name} was taken down!`;
-    } else if (how === 'teddy') msg = 'Grandma happily left with her teddy bear.';
-    else msg = 'Grandma got scared and ran out of the house!';
-    this.hostToast(msg, 'good');
+    const who = byId === this.myId ? this.name : this.remotes.get(byId)?.name;
+    this.hostToast(who ? `${who} took down ${name}!` : `${name} was taken down!`, 'good');
   }
 
   hostHandle(from, m) {
@@ -607,13 +597,6 @@ export class Game {
         this.bcast({ e: 'gren', id, it: m.type, lit: m.lit ? 1 : 0, x: m.x, y: m.y, z: m.z, vx: clamp(m.vx, -25, 25), vy: clamp(m.vy, -25, 25), vz: clamp(m.vz, -25, 25), owner: from, fuse: null });
         break;
       }
-      case 'teddy': {
-        const i = this.intruders.get(m.id);
-        if (!i || !i.alive || i.type !== 'grandma' || i.teddy) return;
-        i.giveTeddy();
-        this.sendTo(from, { e: 'took', type: 'teddy' });
-        break;
-      }
       default: break;
     }
   }
@@ -638,18 +621,18 @@ export class Game {
     } else if ((this.phase === 'won' || this.phase === 'lost') && this.phaseT <= 0) this.startRound();
   }
 
-  /** Random floor, then a room weighted by darkness and each type's favorite rooms, then a spot. */
-  pickSpawn(type) {
+  /** Random floor, then a room weighted by darkness and the neighbor's favorite rooms, then a spot. */
+  pickSpawn() {
     const w = this.world;
     const kitchen = w.rooms.find((r) => r.id === 'kitchen');
     let rooms;
-    if (type === 'squatter' && kitchen && Math.random() < 0.55) rooms = [kitchen];
+    if (kitchen && Math.random() < 0.55) rooms = [kitchen];
     else {
       const li = Math.floor(Math.random() * w.levels.length);
       rooms = w.rooms.filter((r) => (r.level || 0) === li);
       if (!rooms.length) rooms = w.rooms;
     }
-    const fav = { grandpa: ['living', 'kitchen', 'game', 'dining'], grandma: ['living', 'bed1', 'bed2', 'lounge', 'bed3'], squatter: ['kitchen', 'storage', 'laundry', 'attic'] }[type] || [];
+    const fav = ['kitchen', 'storage', 'laundry', 'attic'];
     const weights = rooms.map((r) => {
       const cx = (r.rect.x0 + r.rect.x1) / 2, cz = (r.rect.z0 + r.rect.z1) / 2;
       const dark = w.lightAt(cx, cz, r.base) < 0.35;
@@ -667,45 +650,19 @@ export class Game {
     return { room, p };
   }
 
-  /** One-time spawn of the intruders for this round, in random rooms, with random difficulty. */
+  /** One-time spawn for this house: exactly one neighbor, in a random room, with random difficulty. */
   spawnIntruders() {
     const w = this.world;
     this.phase = 'active';
     this.phaseT = 0;
-    const counts = { small: [2, 3], medium: [3, 4], large: [4, 6], duplex: [3, 4] }[HOUSE.kind] || [3, 4];
-    const count = counts[0] + Math.floor(Math.random() * (counts[1] - counts[0] + 1));
-    // variety first: every type at most once until all four are in, then never more than two of a kind
-    const all = ['grandpa', 'grandma', 'hider', 'squatter'];
-    const types = shuffle([...all]).slice(0, Math.min(count, all.length));
-    const cap = { grandpa: 2, grandma: 1, hider: HOUSE.kind === 'large' ? 2 : 1, squatter: 2 };
-    while (types.length < count) {
-      const opts = all.filter((t) => types.filter((x) => x === t).length < cap[t]);
-      types.push(opts.length ? pick(opts) : 'squatter');
-    }
-    const hiders = types.filter((t) => t === 'hider').length;
-    const grandmas = types.filter((t) => t === 'grandma').length;
-    const yb = w.unitBase;
-    const hideRooms = new Set();
-    for (const type of shuffle(types)) {
-      const id = this.newId('x');
-      // difficulty skews low: most intruders are average or worse, a few are tough
-      const diff = Math.pow(Math.random(), 1.6);
-      if (type === 'hider') {
-        const best = w.darkestSpot(hideRooms) || w.darkestSpot(new Set());
-        hideRooms.add(best.room.id);
-        const intr = new Intruder(this, id, type, best.x, best.z, rand(0, 6.28), diff, best.room.base ?? yb);
-        intr.hideRoom = best.room; intr.hideSpot = { x: best.x, z: best.z }; intr.state = 'hide'; intr.crouch = 1;
-        this.intruders.set(id, intr);
-        this.hostSetInter('sw_' + best.room.id, false);
-        continue;
-      }
-      const { room, p } = this.pickSpawn(type);
-      this.intruders.set(id, new Intruder(this, id, type, p.x, p.z, rand(0, 6.28), diff, room.base ?? yb));
-    }
+    const id = this.newId('x');
+    // difficulty skews low: most neighbors are average or worse, a few are tough
+    const diff = Math.pow(Math.random(), 1.6);
+    const { room, p } = this.pickSpawn();
+    this.intruders.set(id, new Intruder(this, id, 'neighbor', p.x, p.z, rand(0, 6.28), diff, room.base ?? w.unitBase));
     // items for this house
     const inside = (s) => !!s.room;
-    for (let i = 0; i < hiders + 1; i++) this.hostSpawnAtSpot('grenade', inside);
-    for (let i = 0; i < grandmas; i++) this.hostSpawnAtSpot('teddy', (s) => !s.container);
+    this.hostSpawnAtSpot('grenade', inside);
     this.hostSpawnAtSpot('medkit', (s) => s.container === 'vanity' || s.room === 'bath' || s.room === 'bed1');
     if (Math.random() < 0.5) this.hostSpawnAtSpot('medkit', inside);
     this.hostSpawnAtSpot('soda', (s) => s.container === 'fridge');
@@ -1042,7 +999,7 @@ export class Game {
       me.flashlight = false;
       me.pending = null;
       sfx.death();
-      const by = e.s === 'furniture' ? 'flying furniture' : e.s === 'hider' ? 'the Hider' : e.s === 'grandpa' ? 'Grandpa' : e.s === 'grenade' ? 'your own grenade' : 'an intruder';
+      const by = e.s === 'furniture' ? 'flying furniture' : e.s === 'grenade' ? 'your own grenade' : 'the Neighbor';
       this.deathText = `Taken out by ${by}.`;
       const alone = this.connectedPlayers().length === 1;
       this.hud.showDead(true, alone ? this.deathText : `${this.deathText} You'll spectate until the next house.`);
@@ -1088,10 +1045,6 @@ export class Game {
         me.flashlight = !me.flashlight;
         me.cd = 0.25;
         sfx.sw();
-        break;
-      case 'gift':
-        this.hud.toast('Walk up to Grandma to give her the Teddy Bear', '', 2000);
-        me.cd = 1;
         break;
       default: break;
     }
@@ -1435,14 +1388,6 @@ export class Game {
       if (it.kind !== 'door' && w.losBlocked(me.pos.x, me.pos.z, it.pos.x, it.pos.z, 0.95, me.pos.y)) continue;
       cands.push({ s: score(it.pos.x, it.pos.y, it.pos.z, d) + (it.kind === 'door' ? 0.25 : 0), t: { inter: it, name: it.name, action: w.interLabel(it), size: it.size, pos: [it.pos.x, it.pos.y, it.pos.z] } });
     }
-    if (this.hasItem('teddy')) {
-      for (const i of this.intruders.values()) {
-        if (i.type !== 'grandma' || !i.alive || i.teddy) continue;
-        const d = Math.hypot(i.x - me.pos.x, i.z - me.pos.z);
-        if (d > 2.2 || Math.abs(i.y - me.pos.y) > 1.2) continue;
-        cands.push({ s: d - 1, t: { grandma: i, name: 'Grandma', action: 'Give Teddy Bear', size: 'm', pos: [i.x, i.y + 1.25, i.z] } });
-      }
-    }
     if (!cands.length) return null;
     cands.sort((a, b) => a.s - b.s);
     return cands[0].t;
@@ -1496,10 +1441,6 @@ export class Game {
       this.hud.hidePrompt();
     } else if (t.inter) {
       this.toHost({ a: 'toggle', id: t.inter.id });
-    } else if (t.grandma) {
-      if (!this.hasItem('teddy')) return;
-      this.act('give');
-      this.toHost({ a: 'teddy', id: t.grandma.id });
     }
   }
 

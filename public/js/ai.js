@@ -1,66 +1,22 @@
-// Intruders: Grandpa (throws furniture), Grandma (scared off / give teddy), the Hider (axe, dark rooms).
+// The Neighbor: the one intruder per house. Squatter brain (picks up and uses items, fights or runs,
+// now and then throws furniture), wearing the old Hider's look.
 // The host runs hostUpdate(); every client renders via renderUpdate().
-import * as THREE from 'three';
 import { buildHumanoid, INTRUDER_LOOKS, animateRig, startAction, setHeld, flashRig, disposeRig } from './character.js';
 import { makeItemMesh, ITEMS } from './items.js';
 import { angDamp, damp, pick, rand, clamp, wrapAngle } from './util.js';
 import { sfx } from './audio.js';
 import { capsuleHitsRig, startRagdoll, updateRagdoll, stopRagdoll } from './physics.js';
 
-const HATCHET_HIT = { from: 0.25, len: 0.6, r: 0.07 };
-const STRIKE_WIN = { swing: [0.3, 0.72], punch: [0.2, 0.6], axe: [0.3, 0.72] };
+const STRIKE_WIN = { swing: [0.3, 0.72], punch: [0.2, 0.6] };
 
 export const TYPES = {
-  grandpa: { name: 'Grandpa', walk: 1.3, run: 4.1 },
-  grandma: { name: 'Grandma', walk: 1.7, run: 3.1 },
-  hider: { name: 'The Hider', walk: 2.1, run: 4.6 },
-  squatter: { name: 'Squatter', walk: 1.6, run: 4.0 },
+  neighbor: { name: 'The Neighbor', walk: 1.6, run: 4.0 },
 };
-export const TYPE_CODES = ['grandpa', 'grandma', 'hider', 'squatter'];
-const ACTIONS = [null, 'swing', 'punch', 'throw', 'lift', 'axe', 'give', 'wave', 'use', 'grenade'];
-
-/** Random scruffy look for a squatter, derived from its id so every player sees the same person. */
-function squatterLook(id) {
-  let h = 2166136261;
-  for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
-  const r = () => { h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0; h ^= h >>> 15; return (h >>> 0) / 4294967296; };
-  const p = (a) => a[Math.floor(r() * a.length)];
-  const female = r() < 0.4;
-  const hairColors = ['#151210', '#3a2618', '#6b4426', '#a8743a', '#e0c06e', '#b5442a', '#7b3fa0', '#2c6fb5', '#e05a9a', '#3aa060', '#5a4a3a', '#8a7a64'];
-  const hair = female ? p(['wildlong', 'wildlong', 'wild', 'long', 'curly', 'afro', 'ponytail', 'messy', 'bald'])
-    : p(['wild', 'wild', 'wildlong', 'messy', 'long', 'curly', 'afro', 'buzz', 'bald', 'spiky']);
-  return {
-    body: female ? 'f' : 'm',
-    skin: p(['#f6d7c3', '#eec1a0', '#e0ac85', '#c68a5e', '#a5694a', '#7b4a32', '#55321f', '#3b2216']),
-    hair, hairSeed: Math.floor(r() * 1000) + 1,
-    hairColor: p(female ? hairColors.slice(0, 11) : hairColors),
-    eyes: p(['round', 'narrow', 'big']), eyeColor: p(['#3a2414', '#5c8a3a', '#3a6fb0', '#1a1a1a']),
-    brows: p(['normal', 'thick', 'raised', 'angry']),
-    mouth: p(['open', 'neutral', 'smile', 'frown']),
-    facial: female ? 'none' : p(['stubble', 'beard', 'stubble', 'none', 'mustache']),
-    top: p(female ? ['tshirt', 'hoodie', 'tank', 'sweater', 'jacket', 'dress'] : ['tshirt', 'hoodie', 'tank', 'sweater', 'jacket']),
-    topColor: p(['#6b6a4a', '#5a4a3a', '#4a5a5a', '#7a6a58', '#5a3a3a', '#7a7462', '#3a4a3a', '#6a4a6a', '#4a4a6a']),
-    pants: p(female ? ['jeans', 'pants', 'shorts', 'skirt'] : ['jeans', 'pants', 'shorts']), pantsColor: p(['#4a4a3a', '#3a3a3a', '#5a5040', '#3a4a5a', '#5a3a3a']),
-    shoesColor: p(['#3a3028', '#2a2a2a', '#5a5048', '#6a2a2a']), acc: r() < 0.25 ? 'beanie' : 'none', accColor: p(['#5a4a3a', '#6a2a2a', '#3a4a3a', '#2a3a6a']),
-    age: r() < 0.3 ? 'middle' : 'adult', dirty: true,
-  };
-}
+export const TYPE_CODES = ['neighbor'];
+const ACTIONS = [null, 'swing', 'punch', 'throw', 'lift', 'use', 'grenade'];
 
 const LINES = {
-  grandpa: {
-    alert: ['HEY! GET OUT OF MY HOUSE!', 'You young punk!', "I'll teach you some manners!", 'This is MY house now!', 'Back in my day...!'],
-    throw: ['Catch!', 'HAH!', 'Take THAT!', 'Eat furniture!'],
-    idle: ['Hmph.', 'Where are my pills...', 'Kids these days...'],
-    hurt: ['OW! My back!', 'You little...!'],
-  },
-  grandma: {
-    stand: ['Oh, hello dear.', 'I live here now, sweetie.', "I'm not leaving.", 'Have you seen my teddy?', 'I miss my teddy bear...'],
-    flee: ['Put that down!', 'Oh my goodness!', 'Help! A hooligan!', 'Stay away from me!'],
-    leaveScared: ["Fine! I'm leaving!", 'I never liked this house anyway!'],
-    leaveHappy: ['Oh, my Teddy! Thank you, dear!', "Bless you! I'll be going now."],
-    hurt: ['Ouch! How rude!', 'Have you no respect?!'],
-  },
-  squatter: {
+  neighbor: {
     alert: ['Hey! This is MY spot!', 'Get lost!', "Finders keepers, buddy!", 'You want some?!'],
     flee: ["Don't hurt me!", 'Okay okay, I\'m going!', 'Not today!', 'Leave me alone!'],
     pick: ['Ooh, shiny!', 'Mine now.', 'Ha! Free stuff!', "I'll take that."],
@@ -68,52 +24,9 @@ const LINES = {
     idle: ['*mumbles*', 'Any snacks in here?', 'Nice place...', '*hums loudly*'],
     hurt: ['Ow!', 'Hey!', 'That hurt!'],
     eat: ['*munch*', 'Mmm.'],
-  },
-  hider: {
-    chase: ['You shouldn\'t have come in here.', 'FOUND YOU.', 'Get out of my room!', 'Nobody sees me...'],
-    hide: ['...', '*heavy breathing*'],
-    hurt: ['Grrr...', 'ARGH!'],
+    throw: ['Catch!', 'HAH!', 'Take THAT!', 'Eat furniture!'],
   },
 };
-
-function makeHatchet() {
-  const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: '#7a5230', roughness: 0.75 });
-  const grip = new THREE.MeshStandardMaterial({ color: '#2a1d14', roughness: 0.9 });
-  const steel = new THREE.MeshStandardMaterial({ color: '#7d848c', roughness: 0.35, metalness: 0.85 });
-  const edge = new THREE.MeshStandardMaterial({ color: '#dfe4ea', roughness: 0.15, metalness: 0.95 });
-  for (const m of [wood, grip, steel, edge]) m.userData.shared = true;
-  const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
-  // slightly curved handle in two pieces
-  const h1 = add(new THREE.CylinderGeometry(0.017, 0.021, 0.3, 10), wood, 0, 0.08, 0);
-  h1.rotation.x = 0.06;
-  add(new THREE.CylinderGeometry(0.016, 0.017, 0.3, 10), wood, 0, 0.37, 0.012);
-  add(new THREE.CylinderGeometry(0.023, 0.023, 0.13, 10), grip, 0, -0.01, 0);
-  add(new THREE.SphereGeometry(0.024, 10, 8), wood, 0, -0.08, 0).scale.set(1, 0.6, 1.2);
-  // axe head: profile in the y/z plane, extruded across x; the cutting edge points forward (+z)
-  const sh = new THREE.Shape();
-  sh.moveTo(-0.035, 0.03);
-  sh.lineTo(0.04, 0.035);
-  sh.quadraticCurveTo(0.09, 0.05, 0.135, 0.085);
-  sh.quadraticCurveTo(0.155, 0.0, 0.135, -0.085);
-  sh.quadraticCurveTo(0.09, -0.04, 0.04, -0.035);
-  sh.lineTo(-0.035, -0.03);
-  sh.lineTo(-0.035, 0.03);
-  const headGeo = new THREE.ExtrudeGeometry(sh, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.004, bevelSegments: 1 });
-  headGeo.translate(0, 0, -0.01);
-  const head = new THREE.Mesh(headGeo, steel);
-  // shape x -> item z (forward), shape y -> item y (up), extrusion -> item x
-  head.rotation.y = -Math.PI / 2;
-  head.position.set(0, 0.47, 0.0);
-  head.castShadow = true;
-  g.add(head);
-  // bright sharpened edge
-  const e = add(new THREE.BoxGeometry(0.03, 0.16, 0.012), edge, 0, 0.47, 0.142);
-  e.rotation.y = Math.PI / 2;
-  // poll (back of the head)
-  add(new THREE.BoxGeometry(0.04, 0.06, 0.04), steel, 0, 0.47, -0.04);
-  return g;
-}
 
 export class Intruder {
   constructor(game, id, type, x, z, rot = 0, diff = 0.5, y = 0) {
@@ -126,59 +39,40 @@ export class Intruder {
     this.fiddleT = rand(6, 16);
     this.kx = 0; this.kz = 0;
     this.hp = 100;
-    this.state = type === 'grandma' ? 'stand' : type === 'hider' ? 'seek' : 'idle';
-    this.dead = false; this.deadT = 0; this.removed = false; this.gone = false;
+    this.state = 'wander';
+    this.dead = false; this.deadT = 0; this.removed = false;
     this.path = null; this.pi = 0; this.repathT = 0; this.goal = null;
     this.moveSpeed = 0; this.animSpeed = 0;
     this.target = null; this.lastSeenT = 99; this.lastKnown = { x, z, y }; this.stairMode = null;
     this.cd = 0; this.timer = 0; this.thinkT = 0; this.furn = null;
-    this.scare = 0; this.threatT = 0; this.hideRoom = null; this.hideSpot = null;
-    this.crouch = 0; this.carry = false; this.cower = false; this.teddy = false; this.happy = false;
+    this.crouch = 0; this.carry = false;
     this.actionSeq = 0; this.actionName = null;
     this.bubbleT = rand(3, 8);
     this.stuckT = 0; this.lastPos = { x, z };
     this.strike = null;
     this.downT = 0;
-    this.exitIdx = 0;
     this.wander = null; this.wanderT = 0;
     // net interpolation targets
     this.tx = x; this.tz = z; this.ty = y; this.trot = rot;
-    this.rig = buildHumanoid(type === 'squatter' ? squatterLook(id) : INTRUDER_LOOKS[type]);
+    this.rig = buildHumanoid(INTRUDER_LOOKS.neighbor);
     this.heldItem = null;
-    if (type === 'squatter') this.state = 'wander';
-    if (type === 'hider') {
-      this.rig.held = makeHatchet();
-      this.rig.held.rotation.x = Math.PI / 2;
-      this.rig.held.position.set(0, -0.03, 0.02);
-      this.rig.handR.add(this.rig.held);
-      this.rig.heldType = 'hatchet';
-      this.rig.anim.hold = true;
-    }
     this.rig.root.position.set(x, y, z);
     this.rig.root.rotation.y = rot;
     game.scene.add(this.rig.root);
   }
 
-  get alive() { return !this.dead && !this.gone; }
+  get alive() { return !this.dead; }
 
   /** Stats scale with difficulty (0 = clumsy, 1 = as tough as the original). */
   makeStats(type, d) {
-    const base = TYPES[type];
-    if (type === 'grandpa') {
-      return { name: base.name, walk: base.walk, run: 3.1 + d * 1.0, sight: 10 + d * 6, punch: Math.round(6 + d * 4),
-        spread: 0.25 + (1 - d) * 1.6, power: 0.78 + d * 0.17, rest: 0.5 + (1 - d) * 2.0, pause: 0.12 + (1 - d) * 0.45 };
-    }
-    if (type === 'grandma') return { name: base.name, walk: base.walk, run: 2.4 + d * 0.7, scareRate: 34 - d * 12 };
-    if (type === 'squatter') {
-      return { name: base.name, walk: base.walk, run: 3.2 + d * 0.9, sight: 8 + d * 5, fist: Math.round(5 + d * 3), wpn: 0.5 + d * 0.4,
-        aggro: 0.3 + d * 0.45, spread: 0.6 + (1 - d) * 1.6, power: 0.72 + d * 0.15, rest: 1.0 + (1 - d) * 2.0, pause: 0.3 };
-    }
-    return { name: base.name, walk: base.walk, run: 3.7 + d * 0.9, dmg: Math.round(17 + d * 8), notice: 1.6 + d * 0.8, cd: 1.15 + (1 - d) * 0.6 };
+    const base = TYPES[type] || TYPES.neighbor;
+    return { name: base.name, walk: base.walk, run: 3.2 + d * 0.9, sight: 8 + d * 5, fist: Math.round(5 + d * 3), wpn: 0.5 + d * 0.4,
+      aggro: 0.3 + d * 0.45, spread: 0.6 + (1 - d) * 1.6, power: 0.72 + d * 0.15, rest: 1.0 + (1 - d) * 2.0, pause: 0.3 };
   }
 
   say(kind, chance = 1) {
     if (Math.random() > chance) return;
-    const l = LINES[this.type]?.[kind];
+    const l = LINES.neighbor[kind];
     if (!l) return;
     this.game.hostSay(this.id, pick(l));
   }
@@ -335,15 +229,9 @@ export class Intruder {
     }
     this.say('hurt', 0.5);
     if (fromId) { this.target = fromId; this.lastSeenT = 0; }
-    if (this.type === 'grandpa' && (this.state === 'idle')) this.state = 'fetch';
-    if (this.type === 'hider') { this.state = 'chase'; this.crouch = 0; }
-    if (this.type === 'squatter' && !this.throwMode && fromId) {
+    if (!this.throwMode && fromId) {
       const p = this.game.aiPlayers().find((pp) => pp.id === fromId);
-      if (p && (this.state === 'wander' || this.state === 'getItem' || Math.random() < 0.4)) this.squatterDecide(p);
-    }
-    if (this.type === 'grandma') {
-      this.scare += 40;
-      if (this.state === 'stand') { this.state = 'flee'; this.fleeGoal = null; }
+      if (p && (this.state === 'wander' || this.state === 'getItem' || Math.random() < 0.4)) this.decide(p);
     }
   }
 
@@ -380,7 +268,6 @@ export class Intruder {
       this.physics(dt);
       return;
     }
-    if (this.gone) { this.removed = true; return; }
     this.cd -= dt; this.timer += dt; this.thinkT -= dt; this.lastSeenT += dt;
     this.bubbleT -= dt;
     if (this.downT > 0) {
@@ -390,10 +277,7 @@ export class Intruder {
       this.kx = this.kz = 0;
       return;
     }
-    if (this.type === 'squatter') this.updateSquatter(dt);
-    else if (this.type === 'grandpa') this.updateGrandpa(dt);
-    else if (this.type === 'grandma') this.updateGrandma(dt);
-    else this.updateHider(dt);
+    this.updateNeighbor(dt);
     this.physics(dt);
     this.openDoors();
     this.fiddle(dt);
@@ -460,21 +344,15 @@ export class Intruder {
     this.fiddleT -= dt;
     if (this.fiddleT > 0) return;
     this.fiddleT = rand(14, 32) / (0.6 + this.diff * 0.6);
-    if (this.type === 'hider' && this.state === 'chase') return;
-    const squat = this.type === 'squatter';
-    const chance = squat ? 0.3 + this.diff * 0.35 : (this.type === 'grandma' ? 0.05 : 0.1) + this.diff * 0.12;
-    if (Math.random() > chance) return;
-    const doorsToo = squat || Math.random() < 0.25;
+    if (Math.random() > 0.3 + this.diff * 0.35) return;
     let best = null, bd = 1.6;
     for (const it of this.game.world.inter.values()) {
-      if (it.kind !== 'switch' && !(doorsToo && it.kind === 'door')) continue;
+      if (it.kind !== 'switch' && it.kind !== 'door') continue;
       if (Math.abs(it.pos.y - (this.y + 1.15)) > 1.0) continue;
       const d = Math.hypot(it.pos.x - this.x, it.pos.z - this.z);
       if (d < bd) { bd = d; best = it; }
     }
     if (!best) return;
-    // the hider only ever turns lights off
-    if (this.type === 'hider' && (best.kind !== 'switch' || !best.open)) return;
     this.face(best.pos.x, best.pos.z, 1, 30);
     this.game.hostSetInter(best.id, !best.open);
   }
@@ -491,47 +369,26 @@ export class Intruder {
     return { x: p.x, z: p.z, level: r.level || 0 };
   }
 
-  // ---------------- GRANDPA
-  updateGrandpa(dt) {
-    const g = this.game, w = g.world;
+  // ---------------- FURNITURE THROWING (fetch -> lift -> carry -> windup -> recover)
+  updateThrow(dt) {
+    const w = this.game.world;
     const tgt = this.targetPlayer();
-    if (tgt && tgt.dead) { this.target = null; }
     if (this.target && (!tgt || tgt.dead)) { this.target = null; }
-    // keep track of target
     let tVis = false, tDist = 99;
     if (this.target && tgt) {
       tDist = Math.hypot(tgt.x - this.x, tgt.z - this.z);
       tVis = tDist < this.def.sight + 2 && this.canSee(tgt);
       if (tVis) { this.lastSeenT = 0; this.lastKnown = { x: tgt.x, z: tgt.z, y: tgt.y || 0 }; }
     }
-    const lose = () => { this.target = null; this.dropFurniture(); this.state = 'idle'; this.say('idle', 0.6); };
+    const lose = () => { this.target = null; this.dropFurniture(); this.state = 'idle'; };
     switch (this.state) {
-      case 'idle': {
-        this.carry = !!this.furn;
-        this.wanderT -= dt;
-        if (!this.wander || this.wanderT <= 0) { this.wander = this.randomRoomPoint(); this.wanderT = rand(5, 9); this.path = null; }
-        if (this.navTo(this.wander.x, this.wander.z, this.def.walk, dt, 99, 0.35, this.wander.level)) { this.stop(); }
-        if (this.bubbleT <= 0) { this.say('idle', 0.4); this.bubbleT = rand(8, 15); }
-        if (this.thinkT <= 0) {
-          this.thinkT = 0.25;
-          const v = this.visiblePlayers(this.def.sight, 7, Math.PI * 0.85);
-          if (v.length) {
-            this.target = v[0].p.id; this.lastSeenT = 0; this.lastKnown = { x: v[0].p.x, z: v[0].p.z, y: v[0].p.y || 0 };
-            this.state = this.furn ? 'carry' : 'fetch';
-            this.path = null;
-            this.say('alert');
-            g.hostFx('alert', this.x, this.z);
-          }
-        }
-        break;
-      }
       case 'fetch': {
         if (this.furn) { this.state = 'carry'; break; }
         if (this.lastSeenT > 10) { lose(); break; }
         if (!this.reserve || this.reserve.state !== 'rest') {
           this.reserve = this.findFurniture();
           this.path = null;
-          if (!this.reserve) { this.state = 'chase'; this.timer = 0; break; }
+          if (!this.reserve) { this.state = 'idle'; break; }
         }
         const f = this.reserve;
         const d = Math.hypot(f.x - this.x, f.z - this.z);
@@ -587,28 +444,7 @@ export class Intruder {
       case 'recover': {
         this.stop();
         if (this.timer > 0.5 + rand(0, this.def.rest) * 0.02 + this.def.rest * 0.5) {
-          // not always straight back to throwing: sometimes chase on foot for a bit
-          if (Math.random() < this.def.pause) { this.state = 'chase'; this.timer = -rand(1, 3); } else this.state = 'fetch';
-          this.path = null;
-        }
-        break;
-      }
-      case 'chase': {
-        // Grandpa never hits you himself: he keeps his distance and looks for something to throw
-        if (!this.target || this.lastSeenT > 10) { lose(); break; }
-        if (tgt && tVis && tDist < 3.2) {
-          this.steer(this.x - (tgt.x - this.x), this.z - (tgt.z - this.z), this.def.run * 0.7, dt);
-          if (this.bubbleT <= 0) { this.say('alert', 0.5); this.bubbleT = rand(4, 8); }
-        } else if (tgt && tVis && tDist < 6) {
-          this.stop();
-          this.face(tgt.x, tgt.z, dt, 8);
-        } else {
-          this.navTo(this.lastKnown.x, this.lastKnown.z, this.def.run * 0.8, dt, 0.5, 0.35, this.game.world.levelOf(this.lastKnown.y ?? this.y));
-        }
-        if (this.timer > 0.8 + (1 - this.diff) * 1.2) {
-          this.timer = 0;
-          const f = this.findFurniture(22);
-          if (f) { this.reserve = f; this.state = 'fetch'; this.path = null; }
+          this.state = 'idle';
         }
         break;
       }
@@ -655,82 +491,6 @@ export class Intruder {
     this.game.hostFx('throw', this.x, this.z);
   }
 
-  // ---------------- GRANDMA
-  updateGrandma(dt) {
-    const g = this.game;
-    this.cower = false;
-    // threat: visible player holding a weapon within 7.5m
-    let threat = null;
-    if (this.state !== 'leave') {
-      for (const { p, d } of this.visiblePlayers(7.5, 5)) {
-        if (p.weapon) { threat = { p, d }; break; }
-      }
-    }
-    switch (this.state) {
-      case 'stand': {
-        this.stop();
-        const v = this.visiblePlayers(6, 4);
-        if (v.length) this.face(v[0].p.x, v[0].p.z, dt, 3);
-        if (threat) {
-          this.state = 'flee'; this.fleeGoal = null; this.threatT = 0;
-          this.say('flee');
-          g.hostFx('scream', this.x, this.z);
-          break;
-        }
-        if (this.bubbleT <= 0 && v.length) { this.say('stand', 0.7); this.bubbleT = rand(7, 13); }
-        break;
-      }
-      case 'flee': {
-        if (threat) {
-          this.scare += this.def.scareRate * dt;
-          this.threatT = 0;
-          if (!this.fleeGoal || this.timer > 2.5 || Math.hypot(this.fleeGoal.x - threat.p.x, this.fleeGoal.z - threat.p.z) < 4) {
-            this.fleeGoal = this.pickFleePoint(threat.p);
-            this.timer = 0; this.path = null;
-          }
-          if (this.bubbleT <= 0) { this.say('flee', 0.8); this.bubbleT = rand(3, 6); }
-        } else {
-          this.threatT += dt;
-        }
-        if (this.scare >= 100) {
-          this.state = 'leave'; this.happy = false; this.exitIdx = 0; this.path = null;
-          this.say('leaveScared');
-          break;
-        }
-        if (this.fleeGoal) {
-          const arrived = this.navTo(this.fleeGoal.x, this.fleeGoal.z, this.def.run, dt, 99, 0.5, this.fleeGoal.level);
-          if (arrived) {
-            this.stop();
-            this.cower = !!threat;
-            if (threat) this.face(threat.p.x, threat.p.z, dt, 4);
-            if (this.threatT > 2.5) { this.state = 'stand'; this.fleeGoal = null; }
-          }
-        } else if (this.threatT > 2.5) this.state = 'stand';
-        break;
-      }
-      case 'leave': {
-        const pts = g.world.exitPoints;
-        const pt = pts[Math.min(this.exitIdx, pts.length - 1)];
-        const sp = this.happy ? this.def.walk : this.def.run;
-        let arrived;
-        if (pt.direct) {
-          arrived = Math.hypot(pt.x - this.x, pt.z - this.z) < 0.45;
-          if (!arrived) this.steer(pt.x, pt.z, sp, dt);
-        } else arrived = this.navTo(pt.x, pt.z, sp, dt, 99, 0.45, 0);
-        if (arrived) {
-          this.exitIdx++;
-          this.path = null;
-          if (this.exitIdx >= pts.length) {
-            this.gone = true;
-            g.hostIntruderDown(this, this.happy ? 'teddy' : 'scared');
-          }
-        }
-        break;
-      }
-      default: this.state = 'stand';
-    }
-  }
-
   pickFleePoint(threatP) {
     const w = this.game.world;
     let best = null, bd = -1;
@@ -742,127 +502,7 @@ export class Intruder {
     return best;
   }
 
-  giveTeddy() {
-    this.teddy = true;
-    this.happy = true;
-    this.state = 'leave';
-    this.exitIdx = 0;
-    this.path = null;
-    this.act('give');
-    this.say('leaveHappy');
-  }
-
-  // ---------------- HIDER
-  /** Find the darkest spot in the house (lights off, far from windows) away from players. */
-  chooseHideRoom() {
-    const w = this.game.world;
-    const players = this.game.aiPlayers();
-    const exclude = new Set(players.map((p) => w.roomAt(p.x, p.z, p.y || 0)?.id).filter(Boolean));
-    for (const o of this.game.intruders.values()) if (o !== this && o.type === 'hider' && o.hideRoom && o.alive) exclude.add(o.hideRoom.id);
-    let best = w.darkestSpot(exclude);
-    if (!best) best = w.darkestSpot(new Set());
-    this.hideRoom = best.room;
-    this.hideSpot = { x: best.x, z: best.z };
-  }
-
-  playerInHideRoom() {
-    if (!this.hideRoom) return null;
-    const r = this.hideRoom.rect;
-    for (const p of this.game.aiPlayers()) {
-      if (Math.abs((p.y || 0) - this.y) > 1.6) continue;
-      if (p.x > r.x0 + 0.12 && p.x < r.x1 - 0.12 && p.z > r.z0 + 0.12 && p.z < r.z1 - 0.12) return p;
-    }
-    return null;
-  }
-
-  updateHider(dt) {
-    const g = this.game, w = g.world;
-    const tgt = this.targetPlayer();
-    if (this.target && (!tgt || tgt.dead)) { this.target = null; if (this.state === 'chase') { this.state = 'seek'; this.hideRoom = null; } }
-    switch (this.state) {
-      case 'seek': {
-        this.crouch = 0;
-        if (!this.hideRoom) { this.chooseHideRoom(); this.path = null; }
-        const s = this.hideSpot;
-        if (this.navTo(s.x, s.z, this.def.walk, dt, 99, 0.35, this.hideRoom.level || 0)) {
-          this.stop();
-          if (this.hideRoom.on) {
-            this.state = 'lightsOff'; this.path = null;
-          } else {
-            this.state = 'hide'; this.timer = 0;
-          }
-        }
-        // someone barged in while walking there
-        const intruderP = this.playerInHideRoom();
-        if (intruderP && w.roomAt(this.x, this.z, this.y) === this.hideRoom) this.startChase(intruderP);
-        break;
-      }
-      case 'lightsOff': {
-        const sp = this.hideRoom.switchPos;
-        const tx = sp.x + sp.nx * 0.55, tz = sp.z + sp.nz * 0.55;
-        if (this.navTo(tx, tz, this.def.walk, dt, 99, 0.4, this.hideRoom.level || 0)) {
-          this.stop();
-          g.hostSetInter('sw_' + this.hideRoom.id, false);
-          this.state = 'seek'; this.path = null;
-        }
-        const p2 = this.playerInHideRoom();
-        if (p2) this.startChase(p2);
-        break;
-      }
-      case 'hide': {
-        this.stop();
-        this.crouch = 1;
-        if (this.bubbleT <= 0) { this.say('hide', 0.3); this.bubbleT = rand(10, 20); }
-        if (this.thinkT <= 0) {
-          this.thinkT = 0.15;
-          const p = this.playerInHideRoom();
-          if (p) { this.startChase(p); break; }
-          const v = this.visiblePlayers(this.def.notice, this.def.notice);
-          if (v.length) { this.startChase(v[0].p); break; }
-          // if someone turns the light on in his room from outside, go turn it off again
-          if (this.hideRoom.on && this.timer > 1.5) { this.state = 'lightsOff'; this.path = null; this.crouch = 0; }
-        }
-        break;
-      }
-      case 'chase': {
-        this.crouch = 0;
-        if (!tgt) { this.state = 'seek'; this.hideRoom = null; break; }
-        const d = Math.hypot(tgt.x - this.x, tgt.z - this.z);
-        const vis = this.canSee(tgt);
-        if (vis) { this.lastSeenT = 0; this.lastKnown = { x: tgt.x, z: tgt.z, y: tgt.y || 0 }; }
-        if (d < 1.2 && vis) {
-          this.stop();
-          this.face(tgt.x, tgt.z, dt, 16);
-          if (this.cd <= 0) {
-            this.act('axe'); this.cd = this.def.cd;
-            this.strike = { action: 'axe', dmg: this.def.dmg, hit: HATCHET_HIT, done: new Set() };
-          }
-        } else {
-          this.navTo(this.lastKnown.x, this.lastKnown.z, this.def.run, dt, 0.4, 0.35, w.levelOf(this.lastKnown.y ?? this.y));
-        }
-        if (this.lastSeenT > 6 && !this.playerInHideRoom()) {
-          this.state = 'seek'; this.hideRoom = null; this.target = null; this.path = null;
-        }
-        break;
-      }
-      default: this.state = 'seek';
-    }
-  }
-
-  startChase(p) {
-    if (this.state !== 'chase') {
-      this.say('chase');
-      this.game.hostFx('alert', this.x, this.z);
-    }
-    this.state = 'chase';
-    this.target = p.id;
-    this.lastSeenT = 0;
-    this.lastKnown = { x: p.x, z: p.z, y: p.y || 0 };
-    this.crouch = 0;
-    this.path = null;
-  }
-
-  // ---------------- SQUATTER
+  // ---------------- NEIGHBOR (squatter brain)
   dropItem(silent = false) {
     if (!this.heldItem) return;
     const w = this.game.world;
@@ -892,11 +532,11 @@ export class Intruder {
     return { x: p.x, z: p.z, level: k.level || 0 };
   }
 
-  squatterDecide(p) {
+  decide(p) {
     this.target = p.id; this.lastSeenT = 0; this.lastKnown = { x: p.x, z: p.z, y: p.y || 0 };
     this.decideT = rand(4, 7);
     this.path = null;
-    // now and then grab furniture and throw it, like grandpa
+    // now and then grab furniture and throw it
     if (Math.random() < 0.12 && this.findFurniture(8)) {
       this.throwMode = true; this.thrownOnce = false; this.throwT = 0;
       this.state = 'fetch'; this.reserve = null;
@@ -907,12 +547,12 @@ export class Intruder {
     else { this.state = 'flee'; this.fleeGoal = null; this.timer = 0; this.say('flee', 0.7); }
   }
 
-  updateSquatter(dt) {
+  updateNeighbor(dt) {
     const g = this.game, w = g.world;
     if (this.throwMode) {
       this.throwT += dt;
-      this.updateGrandpa(dt);
-      if ((this.thrownOnce && this.state !== 'recover') || this.state === 'idle' || this.state === 'chase' || this.throwT > 25) {
+      this.updateThrow(dt);
+      if ((this.thrownOnce && this.state !== 'recover') || this.state === 'idle' || this.throwT > 25) {
         this.dropFurniture();
         this.throwMode = false; this.state = 'wander'; this.wander = null; this.reserve = null;
       }
@@ -936,7 +576,7 @@ export class Intruder {
         if (this.thinkT <= 0) {
           this.thinkT = 0.35;
           const v = this.visiblePlayers(this.def.sight, 5, Math.PI * 1.2);
-          if (v.length) { this.squatterDecide(v[0].p); break; }
+          if (v.length) { this.decide(v[0].p); break; }
           if (this.timer > 2.5) {
             this.timer = 0;
             if (!this.heldItem && Math.random() < 0.55) {
@@ -961,7 +601,7 @@ export class Intruder {
         if (this.thinkT <= 0) {
           this.thinkT = 0.35;
           const v = this.visiblePlayers(this.def.sight, 5, Math.PI * 1.2);
-          if (v.length) this.squatterDecide(v[0].p);
+          if (v.length) this.decide(v[0].p);
         }
         break;
       }
@@ -972,7 +612,7 @@ export class Intruder {
         if (vis) { this.lastSeenT = 0; this.lastKnown = { x: tgt.x, z: tgt.z, y: tgt.y || 0 }; }
         if (this.lastSeenT > 6) { this.state = 'wander'; this.target = null; break; }
         this.decideT -= dt;
-        if (this.decideT <= 0 && vis) { this.squatterDecide(tgt); break; }
+        if (this.decideT <= 0 && vis) { this.decide(tgt); break; }
         const held = this.heldItem ? ITEMS[this.heldItem] : null;
         if (held && held.kind === 'throw' && vis && d > 3.5 && d < 12 && this.cd <= 0) {
           // throw the grenade it picked up
@@ -1006,7 +646,7 @@ export class Intruder {
             if (!threat && this.timer > 2.5) { this.state = 'wander'; this.target = null; }
           }
         } else this.state = 'wander';
-        if (threat && this.decideT <= 0) this.squatterDecide(threat);
+        if (threat && this.decideT <= 0) this.decide(threat);
         break;
       }
       default: this.state = 'wander';
@@ -1017,21 +657,11 @@ export class Intruder {
   resumeAsHost() {
     this.path = null;
     this.tx = this.x; this.tz = this.z;
-    if (this.dead || this.gone) return;
-    if (this.type === 'grandpa') {
-      const f = this.game.world.furniture.find((ff) => ff.state === 'carried' && ff.carrier === this.id);
-      this.furn = f || null;
-      this.state = this.furn ? 'carry' : 'idle';
-    } else if (this.type === 'squatter') {
-      this.throwMode = false; this.state = 'wander'; this.target = null;
-    } else if (this.type === 'grandma') {
-      this.state = this.teddy ? 'leave' : 'stand';
-      this.happy = this.teddy;
-      this.exitIdx = 0;
-    } else {
-      this.state = 'seek';
-      this.hideRoom = null;
-    }
+    if (this.dead) return;
+    // drop anything it was carrying under the old host
+    const f = this.game.world.furniture.find((ff) => ff.state === 'carried' && ff.carrier === this.id);
+    if (f) { this.furn = f; this.dropFurniture(); }
+    this.throwMode = false; this.state = 'wander'; this.target = null;
   }
 
   // ================= NETWORK =================
@@ -1039,11 +669,8 @@ export class Intruder {
     let flags = 0;
     if (this.crouch > 0.5) flags |= 1;
     if (this.carry) flags |= 2;
-    if (this.cower) flags |= 4;
     if (this.dead) flags |= 8;
-    if (this.teddy) flags |= 16;
-    if (this.gone) flags |= 32;
-    return [this.id, TYPE_CODES.indexOf(this.type), +this.x.toFixed(2), +this.z.toFixed(2), +this.y.toFixed(2), +this.rot.toFixed(2),
+    return [this.id, Math.max(0, TYPE_CODES.indexOf(this.type)), +this.x.toFixed(2), +this.z.toFixed(2), +this.y.toFixed(2), +this.rot.toFixed(2),
       Math.round(this.hp), flags, this.actionSeq, ACTIONS.indexOf(this.actionName), +this.animSpeed.toFixed(1), this.heldItem || ''];
   }
   applySnap(s, first = false) {
@@ -1054,10 +681,7 @@ export class Intruder {
     const f = s[7];
     this.crouch = f & 1 ? 1 : 0;
     this.carry = !!(f & 2);
-    this.cower = !!(f & 4);
     this.dead = !!(f & 8);
-    this.teddy = !!(f & 16);
-    this.gone = !!(f & 32);
     this.netSpeed = s[10];
     if (this.dead && !(this.rig.rag && this.rig.rag.active) && !this.ragDone) { this.ragDone = true; this.startRag(0, 0.5, 0, -1, 'torso'); }
     this.heldItem = s[11] || null;
@@ -1099,7 +723,7 @@ export class Intruder {
       st.done.add(p.id);
       const mul = part === 'head' ? 1.4 : part === 'torso' ? 1 : 0.8;
       this.game.hostDamagePlayer(p.id, Math.round(st.dmg * mul), this.x, this.z, this.type);
-      this.game.hostFx(this.type === 'hider' ? 'imp_blade' : st.hit ? 'imp_wood' : 'imp_fist', p.x, p.z);
+      this.game.hostFx(st.hit ? 'imp_wood' : 'imp_fist', p.x, p.z);
     }
   }
 
@@ -1134,16 +758,10 @@ export class Intruder {
     a.speed = this.dead ? 0 : this.animSpeed;
     a.carry = this.carry && !this.dead;
     a.crouch = damp(a.crouch, this.crouch, 6, dt);
-    a.cower = this.cower;
     a.dead = this.dead ? 1 : 0;
-    if (this.type === 'grandma') {
-      if (this.teddy && r.heldType !== 'teddy') setHeld(r, 'teddy', makeItemMesh);
-      a.hold = this.teddy;
-    } else if (this.type === 'squatter') {
-      const want = this.dead ? null : this.heldItem;
-      if (r.heldType !== want) setHeld(r, want, makeItemMesh);
-      a.hold = !!want && !this.carry;
-    }
+    const want = this.dead ? null : this.heldItem;
+    if (r.heldType !== want) setHeld(r, want, makeItemMesh);
+    a.hold = !!want && !this.carry;
     animateRig(r, dt);
     if (this.game.isHost && this.strike) this.checkStrike();
   }

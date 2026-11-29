@@ -14,7 +14,6 @@ export const ITEMS = {
   rake: { name: 'Rake', kind: 'melee', dmg: 22, range: 2.3, cd: 0.6, size: 'l', stack: 1, hit: { from: 0.15, len: 1.16, r: 0.12 }, knock: 0.15, mat: 'wood' },
   golf: { name: 'Golf Club', kind: 'melee', dmg: 34, range: 2.0, cd: 0.55, size: 'm', stack: 1, hit: { from: 0.1, len: 0.88, r: 0.05 }, knock: 0.35, mat: 'metal' },
   grenade: { name: 'Grenade', kind: 'throw', size: 's', stack: 3 },
-  teddy: { name: 'Teddy Bear', kind: 'gift', size: 's', stack: 1 },
   medkit: { name: 'First Aid Kit', kind: 'heal', heal: 50, size: 's', stack: 3 },
   soda: { name: 'Soda', kind: 'heal', heal: 15, size: 's', stack: 5 },
   flashlight: { name: 'Flashlight', kind: 'light', size: 's', stack: 1 },
@@ -129,24 +128,6 @@ export function makeItemMesh(type) {
       }
       break;
     }
-    case 'teddy': {
-      const fur = mat('#8a5a32', 1);
-      const light = mat('#d6b089', 1);
-      add(g, new THREE.SphereGeometry(0.09, 14, 10), fur, 0, 0.1, 0).scale.set(1, 1.15, 0.9);
-      add(g, new THREE.SphereGeometry(0.055, 10, 8), light, 0, 0.09, 0.055).scale.set(1, 1.2, 0.5);
-      add(g, new THREE.SphereGeometry(0.07, 14, 10), fur, 0, 0.25, 0);
-      add(g, new THREE.SphereGeometry(0.03, 10, 8), light, 0, 0.235, 0.06);
-      add(g, new THREE.SphereGeometry(0.01, 6, 4), dark, 0, 0.245, 0.09);
-      for (const s of [1, -1]) {
-        add(g, new THREE.SphereGeometry(0.027, 8, 6), fur, s * 0.055, 0.31, 0);
-        add(g, new THREE.SphereGeometry(0.009, 6, 4), dark, s * 0.026, 0.27, 0.062);
-        add(g, new THREE.SphereGeometry(0.032, 8, 6), fur, s * 0.09, 0.14, 0.02).scale.set(1, 1.4, 1);
-        add(g, new THREE.SphereGeometry(0.035, 8, 6), fur, s * 0.05, 0.02, 0.04).scale.set(1, 0.9, 1.3);
-      }
-      const bow = add(g, new THREE.TorusGeometry(0.03, 0.01, 6, 10), mat('#c0392b', 0.6), 0, 0.19, 0.045);
-      bow.scale.set(1, 0.5, 1);
-      break;
-    }
     case 'medkit': {
       add(g, new THREE.BoxGeometry(0.24, 0.16, 0.08), mat('#f2f2f2', 0.5), 0, 0.08, 0);
       add(g, new THREE.BoxGeometry(0.1, 0.03, 0.082), mat('#d32f2f', 0.5), 0, 0.08, 0);
@@ -216,7 +197,7 @@ export function renderItemIcons(size = 96) {
     holder.add(m);
     if (['broom', 'bat', 'shovel', 'rake', 'golf', 'knife', 'flashlight'].includes(type)) m.rotation.z = -Math.PI / 4;
     if (type === 'pan') m.rotation.z = -Math.PI / 4;
-    holder.rotation.y = type === 'teddy' || type === 'medkit' || type === 'soda' ? -0.4 : 0.35;
+    holder.rotation.y = type === 'medkit' || type === 'soda' ? -0.4 : 0.35;
     scene.add(holder);
     holder.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(holder);

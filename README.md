@@ -28,7 +28,7 @@ traffic. For play over the internet, deploy it to any Node host that supports We
 | Crouch button | Crouch (toggle): crouch-walk and squeeze under low gaps |
 | Throw button | Throw what's in your hand. Grenades: press the sword button to pull the pin, then THROW before it goes off in your hand |
 | Doors | Tap anywhere on a door to open or close it |
-| Pop-up prompts | Tap "Pick up", "Open", "Turn On", "Give Teddy Bear"... on the prompt floating over the object |
+| Pop-up prompts | Tap "Pick up", "Open", "Turn On"... on the prompt floating over the object |
 | Hotbar, backpack | Tap a slot to hold that item. The backpack opens the inventory: tap an item, then a slot, to move it. Drop or use items from there |
 | Leave | Back to the main menu (asks you to confirm) |
 
@@ -52,33 +52,22 @@ Every round you come home to one of these premade houses, picked at random:
 - **Duplex apartment**: a two-story building where your apartment is either upstairs (outside stairs)
   or downstairs; the other apartment is empty and locked
 
-Each round mixes the intruder types (no more 4 Grandpas in a row). The intruders spawn once per round, in random rooms, each with a random difficulty (most are average or
-worse, a few are tough). Clear them all and you move to a new house. Get knocked out with other players
+The Neighbor spawns once per house, in a random room, with a random difficulty (usually average or
+worse, sometimes tough). Take him down and you move to a new house. Get knocked out with other players
 still alive and you spectate with a flying camera until the next house. If you're the only player
 left, it's game over and you restart. Every player sends a heartbeat, and the player list in the top
 right shows who is alive, spectating, down, or has lost connection. Doors, kitchen cabinets, the bathroom vanity and the fridge all open
 and close. Every room has a light switch. With the lights off the house is dark, apart from the
 evening sun coming through the windows.
 
-### Intruders (100 health each)
+### The Neighbor (100 health)
 
-- **Grandpa**: wanders until he spots you, then runs to the nearest chair, stool, lamp, box or
-  table, lifts it over his head and throws it at you. Heavier and faster furniture does more
-  damage. He never hits you himself: he keeps his distance and only throws furniture. His aim and
-  throw strength vary, and he sometimes hesitates before grabbing the next piece.
-- **Grandma**: stands still and won't leave. Hold a weapon near her and she runs away from you.
-  Scare her enough and she runs out the front door. Or find the **Teddy Bear** somewhere in the
-  house and give it to her, and she happily walks out.
-- **Squatter**: random scruffy looks (dirty clothes, often crazy hair). Hangs around the kitchen, picks
-  up items like you do (one at a time), drops them, and uses them on you: weapons, grenades, or healing
-  itself. When it spots you it randomly fights or runs, and now and then throws furniture. It drops
-  whatever it's holding when it goes down.
-- **The Hider**: an old to middle-aged man in a brown sweater and jeans, carrying a hatchet. He
-  works out the darkest spot in the house (lights off, far from windows) and hides there. Step into his room, even in the dark,
-  and he chases you down. Throw a **grenade** into his room from the doorway first.
+Every house has exactly one intruder: **the Neighbor**, an old to middle-aged man in a brown sweater and jeans.
+He hangs around the kitchen, picks up items like you do (one at a time), drops them, and uses them on you:
+weapons, grenades, or healing himself. When he spots you he randomly fights or runs, and now and then
+throws furniture. He drops whatever he's holding when he goes down.
 
-New, bigger waves keep coming after each cleared wave. Items spawn around the house: grenades,
-teddy bears, a first aid kit, sodas in the fridge, a kitchen knife, a frying pan and a flashlight.
+Items spawn around the house: grenades, a first aid kit, sodas in the fridge, a kitchen knife, a frying pan and a flashlight.
 Outside you'll find a broom, rake, shovel, baseball bat and golf club.
 
 ### Time of day
@@ -111,7 +100,7 @@ public/index.html    screens + HUD markup
 public/style.css     UI styles (compact, landscape, safe-area aware)
 public/js/main.js    boot, menus, customization, settings, render loop
 public/js/game.js    player, host simulation, replication, items, grenades, waves
-public/js/ai.js      intruder behaviors
+public/js/ai.js      the Neighbor's behavior
 public/js/world.js   neighborhood, house, furniture, doors, lights, collision
 public/js/character.js  humanoids built from shapes + procedural animation
 public/js/items.js   item definitions, models, icons
