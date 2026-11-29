@@ -1471,7 +1471,8 @@ export class Game {
     const ndc = new THREE.Vector2((sx / window.innerWidth) * 2 - 1, -(sy / window.innerHeight) * 2 + 1);
     this.ray.setFromCamera(ndc, this.camera);
     this.ray.far = 12;
-    const targets = [...this.world.inter.values()].filter((it) => it.kind === 'door' || it.kind === 'lock');
+    // locks first: they sit on the door, so a tap on one would otherwise count as the door
+    const targets = [...this.world.inter.values()].filter((it) => it.kind === 'lock').concat([...this.world.inter.values()].filter((it) => it.kind === 'door'));
     const hits = this.ray.intersectObjects(targets.map((d) => d.kind === 'lock' ? d.hit : d.pivot), true);
     if (!hits.length) return;
     const door = targets.find((d) => { const root = d.kind === 'lock' ? d.hit : d.pivot; let o = hits[0].object; while (o) { if (o === root) return true; o = o.parent; } return false; });

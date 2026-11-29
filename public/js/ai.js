@@ -271,12 +271,19 @@ export class Intruder {
     if (this.moveSpeed < 0.3) return;
     const w = this.game.world;
     for (const it of w.inter.values()) {
-      if (it.kind !== 'door' || it.open || it.locked || Math.abs(it.pos.y - (this.y + 1.15)) > 1.0) continue;
+      if (it.kind !== 'door' || it.open || Math.abs(it.pos.y - (this.y + 1.15)) > 1.0) continue;
       const d = Math.hypot(it.pos.x - this.x, it.pos.z - this.z);
       if (d < 1.05) {
         // only if heading roughly toward the door
         const a = Math.atan2(it.pos.x - this.x, it.pos.z - this.z);
-        if (Math.abs(wrapAngle(a - this.rot)) < 1.3) this.game.hostSetInter(it.id, true);
+        if (Math.abs(wrapAngle(a - this.rot)) >= 1.3) continue;
+        if (it.locked) {
+          // it's his house: he unlocks it on his way through, if he's on the side with the lock
+          const lk = it.lock;
+          if (!lk || (this.x - lk.home.x) * lk.nx + (this.z - lk.home.z) * lk.nz <= 0) continue;
+          this.game.hostSetInter(lk.id, false);
+        }
+        this.game.hostSetInter(it.id, true);
       }
     }
   }
@@ -292,7 +299,7 @@ export class Intruder {
       if (it.kind !== 'switch' && it.kind !== 'door' && it.kind !== 'lock') continue;
       if (it.kind === 'door' && it.locked && !it.open) continue;
       // it's his house: he locks up far more often than he unlocks
-      if (it.kind === 'lock' && Math.random() > (it.open ? 0.15 : 0.85)) continue;
+      if (it.kind === 'lock' && Math.random() > (it.outer ? (it.open ? 0.15 : 0.85) : 0.12)) continue;
       if (Math.abs(it.pos.y - (this.y + 1.15)) > 1.0) continue;
       const d = Math.hypot(it.pos.x - this.x, it.pos.z - this.z);
       if (d < bd) { bd = d; best = it; }
@@ -342,7 +349,7 @@ export class Intruder {
     this.lockT -= dt;
     if (this.lockT > 0) return false;
     this.lockT = rand(5, 10);
-    const locks = [...this.game.world.inter.values()].filter((it) => it.kind === 'lock');
+    const locks = [...this.game.world.inter.values()].filter((it) => it.kind === 'lock' && it.outer);
     const open = locks.filter((l) => !l.open);
     let goal = null, want = true;
     if (open.length && Math.random() < 0.75) goal = open[Math.floor(Math.random() * open.length)];
@@ -392,10 +399,10 @@ export class Intruder {
       case 'lockDoor': {
         const lk = this.lockGoal && w.inter.get(this.lockGoal.id);
         if (!lk || this.timer > 40) { this.state = 'wander'; this.lockGoal = null; break; }
-        const sx = lk.pos.x + lk.nx * 0.5, sz = lk.pos.z + lk.nz * 0.5;
+        const sx = lk.home.x + lk.nx * 0.55, sz = lk.home.z + lk.nz * 0.55;
         if (this.navTo(sx, sz, this.def.walk * 1.2, dt, 99, 0.35, w.levelOf(lk.door.y0 + 0.1))) {
           this.stop();
-          this.face(lk.pos.x, lk.pos.z, 1, 30);
+          this.face(lk.home.x, lk.home.z, 1, 30);
           if (this.lockGoal.want && lk.door.open) g.hostSetInter(lk.door.id, false); // shut it first
           if (lk.open !== this.lockGoal.want) { this.act('use'); g.hostSetInter(lk.id, this.lockGoal.want); }
           this.state = 'wander'; this.lockGoal = null; this.wander = null; this.timer = 0;

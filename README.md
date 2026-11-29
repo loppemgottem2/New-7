@@ -27,7 +27,7 @@ traffic. For play over the internet, deploy it to any Node host that supports We
 | Arrow button | Jump |
 | Crouch button | Crouch (toggle): crouch-walk and squeeze under low gaps |
 | Throw button | Throw what's in your hand. Grenades: press the sword button to pull the pin, then THROW before it goes off in your hand |
-| Doors | Tap anywhere on a door to open or close it. Tap a door's lock switch (inside) to lock or unlock it |
+| Doors | Tap anywhere on a door to open or close it. Tap the thumb-turn above a door's knob to lock or unlock it |
 | Pop-up prompts | Tap "Pick up", "Open", "Turn On"... on the prompt floating over the object |
 | Hotbar, backpack | Tap a slot to hold that item. The backpack opens the inventory: tap an item, then a slot, to move it. Drop or use items from there |
 | Leave | Back to the main menu (asks you to confirm) |
@@ -77,8 +77,10 @@ the floor. Once every pane and post is gone, walk up to the window, face it and 
 
 ### Locked doors
 
-The front and back doors start locked. Each has a metal lock switch on the inside wall next to the door:
-tap it to lock or unlock. Tap a locked door and it only budges in its frame: "It's locked."
+Every door has a metal thumb-turn lock on the door itself, just above the knob, on one side only: the inside
+of the front and back doors, and the room side of inside doors. Tap it to lock (it twists a quarter turn)
+or unlock (it twists back). The front and back doors start locked. Tap a locked door and it only budges
+in its frame: "It's locked." The Neighbor unlocks doors on his way through when he's on the lock's side.
 
 Items spawn around the house: grenades, a first aid kit, sodas in the fridge, a kitchen knife, a frying pan and a flashlight.
 Outside you'll find a broom, rake, shovel, baseball bat and golf club.

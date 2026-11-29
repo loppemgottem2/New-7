@@ -1093,41 +1093,60 @@ export class World {
       const pos = axis === 'x' ? new THREE.Vector3(mid, 1.15 + this.yb, c) : new THREE.Vector3(c, 1.15 + this.yb, mid);
       const door = { id, kind: 'door', name, pos, size: 'l', open: false, locked: false, pivot, base: pivot.rotation.y, angle: 0, openAngle: sign * (Math.PI / 2 - 0.08), rect, axis, c, mid, width: w, y0: this.yb, seg: null, rattleT: 0 };
       this.inter.set(id, door);
-      if (id === 'door_front' || id === 'door_back') this.addDoorLock(door, a1);
+      this.addDoorLock(door, w, id === 'door_front' || id === 'door_back');
     }
   }
 
-  /** A simple metal lock switch on the inside wall, next to the door's latch side. Outside doors start locked. */
-  addDoorLock(door, a1) {
-    const { axis, c } = door;
-    // which side of the wall is inside the house
-    const sg = axis === 'x' ? (this.isInside(a1 - 0.2, c - 0.4) ? -1 : 1) : (this.isInside(c - 0.4, a1 - 0.2) ? -1 : 1);
-    const t = WALL_T / 2 + 0.015;
-    const along = a1 + 0.13;
-    const x = axis === 'x' ? along : c + sg * t, z = axis === 'x' ? c + sg * t : along;
-    const nx = axis === 'x' ? 0 : sg, nz = axis === 'x' ? sg : 0;
-    const g = this.group(x, z, Math.atan2(nx, nz));
-    g.position.y = 1.05;
-    const steel = M('#8d949b', { rough: 0.35, metal: 0.85 });
-    this.box(0.075, 0.17, 0.012, steel, 0, 0, 0, g).castShadow = false;
-    for (const sy of [0.065, -0.065]) this.mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.006, 8), M('#5a5f64', { metal: 0.9, rough: 0.3 }), 0, sy, 0.008, g).rotation.x = Math.PI / 2;
-    // the lever: sideways = locked, straight up = unlocked
+  /**
+   * A metal thumb-turn on the door itself, just above the knob, on the inside face (outside doors) or
+   * on the side of the smaller room (bedrooms, bathrooms...). Upright = unlocked, twisted sideways = locked.
+   * Outside doors start locked.
+   */
+  addDoorLock(door, w, outer) {
+    const { axis, c, mid } = door;
+    const roomOn = (s) => {
+      const x = axis === 'x' ? mid : c + s * 0.4, z = axis === 'x' ? c + s * 0.4 : mid;
+      return this.rooms.find((r) => Math.abs((r.base ?? 0) - door.y0) < 0.5 && pointInRect(x, z, r.rect)) || null;
+    };
+    // never on the hallway side: the lock belongs to the room the door closes off
+    const area = (r) => (/^hall/.test(r.id) ? 1e6 : 0) + (r.rect.x1 - r.rect.x0) * (r.rect.z1 - r.rect.z0);
+    const ra = roomOn(-1), rb = roomOn(1);
+    let sg; // world side (along the door's normal) the lock faces
+    if (!ra && !rb) sg = -1;
+    else if (!ra || !rb) sg = ra ? -1 : 1;
+    else sg = area(ra) <= area(rb) ? -1 : 1;
+    // door-local z points along world +z for 'x' doors and along world -x for 'z' doors
+    const ls = axis === 'x' ? sg : -sg;
+    const brass = M('#a9adb2', { rough: 0.3, metal: 0.9 });
+    const g = new THREE.Group();
+    g.position.set(w - 0.09, 1.17, ls * 0.0225);
+    if (ls < 0) g.rotation.y = Math.PI; // face out of the door on that side
+    door.pivot.add(g);
+    // round rose plate
+    const rose = this.mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.008, 18), brass, 0, 0, 0.004, g, false);
+    rose.rotation.x = Math.PI / 2;
+    rose.castShadow = false;
+    // the turn: a flat half-rectangle tab with a rounded top that twists a quarter turn
     const lever = new THREE.Group();
-    lever.position.set(0, 0, 0.014);
+    lever.position.z = 0.008;
     g.add(lever);
-    this.mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.012, 14), steel, 0, 0, 0, lever, false).rotation.x = Math.PI / 2;
-    this.box(0.014, 0.06, 0.014, M('#c9ced3', { rough: 0.25, metal: 0.9 }), 0, 0.025, 0.008, lever, false).castShadow = false;
-    // little red/green window: red = locked
-    const dot = new THREE.MeshStandardMaterial({ color: '#c0392b', emissive: '#c0392b', emissiveIntensity: 0.4, roughness: 0.5 });
-    this.box(0.022, 0.012, 0.006, dot, 0, -0.055, 0.008, g, false).castShadow = false;
-    // a bigger invisible target so it's easy to tap
-    const hit = new THREE.Mesh(boxGeo(0.3, 0.36, 0.08), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-    hit.position.z = 0.03;
+    const tabMat = M('#c3c7cc', { rough: 0.22, metal: 0.95 });
+    this.box(0.016, 0.034, 0.014, tabMat, 0, -0.002, 0.007, lever, false).castShadow = false;
+    const cap = this.mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.014, 12, 1, false, 0, Math.PI), tabMat, 0, 0.015, 0.007, lever, false);
+    cap.rotation.x = Math.PI / 2; cap.rotation.y = Math.PI / 2;
+    cap.castShadow = false;
+    // small invisible target so it's easy to tap (only sticks out on the lock's side)
+    const hit = new THREE.Mesh(boxGeo(0.09, 0.1, 0.04), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    hit.position.z = 0.02;
     g.add(hit);
+    const nx = axis === 'x' ? 0 : sg, nz = axis === 'x' ? sg : 0;
+    // where to stand to reach it with the door shut
+    const hx = axis === 'x' ? door.mid + w / 2 - 0.09 : c, hz = axis === 'x' ? c : door.mid + w / 2 - 0.09;
     const id = 'lk_' + door.id;
-    const it = { id, kind: 'lock', name: door.name + ' Lock', pos: new THREE.Vector3(x + nx * 0.05, 1.05 + this.yb, z + nz * 0.05), nx, nz, size: 's', open: false, lever, dot, hit, door };
+    const it = { id, kind: 'lock', name: door.name + ' Lock', pos: new THREE.Vector3(hx + nx * 0.1, 1.17 + this.yb, hz + nz * 0.1), home: { x: hx, z: hz }, nx, nz, size: 's', open: false, lever, turn: 0, root: g, hit, door, outer };
+    door.lock = it;
     this.inter.set(id, it);
-    this.setInter(id, true);
+    this.setInter(id, outer);
   }
 
   /** A locked door budges in its frame for a moment. */
@@ -1977,9 +1996,6 @@ export class World {
     if (it.kind === 'door') this.navDirty = true;
     if (it.kind === 'lock') {
       it.door.locked = it.open;
-      it.lever.rotation.z = it.open ? -Math.PI / 2 : 0;
-      const col = it.open ? '#c0392b' : '#2fa84f';
-      it.dot.color.set(col); it.dot.emissive.set(col);
     }
     if (it.kind === 'switch') {
       it.room.on = it.open;
@@ -1998,7 +2014,6 @@ export class World {
   }
   interLabel(it) {
     if (it.kind === 'switch') return it.open ? 'Turn Off' : 'Turn On';
-    if (it.kind === 'lock') return it.open ? 'Unlock' : 'Lock';
     return it.open ? 'Close' : 'Open';
   }
   isContainerOpen(id) {
@@ -2087,6 +2102,12 @@ export class World {
           it.seg = { ax: a.x, az: a.z, bx: b.x, bz: b.z, y0: a.y };
         }
         if (it.light) it.light.emissiveIntensity = Math.abs(it.angle) > 0.2 ? 1.0 : 0;
+      } else if (it.kind === 'lock') {
+        // twist a quarter turn to lock, back to upright to unlock
+        it.turn += ((it.open ? -Math.PI / 2 : 0) - it.turn) * (1 - Math.exp(-16 * dt));
+        it.lever.rotation.z = it.turn;
+        it.root.updateMatrixWorld(true);
+        it.pos.set(0, 0, 0.1).applyMatrix4(it.root.matrixWorld); // a point just off the door, on the lock's side
       }
     }
     if (this.flameMat) this.flameMat.emissiveIntensity = 2.2 + Math.sin(performance.now() * 0.013) * 0.35 + Math.sin(performance.now() * 0.031) * 0.2;
@@ -2104,7 +2125,7 @@ export class World {
 
   /** Reset doors/lights/furniture of the current house. */
   resetState() {
-    for (const it of this.inter.values()) this.setInter(it.id, it.kind === 'lock');
+    for (const it of this.inter.values()) this.setInter(it.id, it.kind === 'lock' && it.outer);
     for (const it of this.inter.values()) { if (it.pivot) { it.angle = 0; it.pivot.rotation.y = it.base || 0; } if (it.rect) it.rect.active = true; }
     for (const f of this.furniture) {
       f.x = f.tx = f.home.x; f.z = f.tz = f.home.z; f.y = f.ty = f.home.y; f.ry = f.home.ry; f.rx = f.rz = 0;
