@@ -192,6 +192,27 @@ export const sfx = {
     noise({ t: 0.0, type: 'bandpass', f: 2400, q: 2, dur: 0.025, gain: 0.12, dest: d }); // latch
     thud(d, 0.12, 140);
   },
+  /** A locked door budging in its frame: a few knocks of wood on the bolt with a metal rattle. */
+  rattle(dist = 0) {
+    if (!ctx) return;
+    const d = out(0.9, dist, 0.5);
+    const n = 3 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      const t = i * jitter(0.13, 0.25);
+      tone({ t, f: jitter(120), f2: 70, dur: 0.12, gain: 0.22, dest: d }); // door against the frame
+      noise({ t, type: 'lowpass', f: 420, dur: 0.07, gain: 0.2, dest: d });
+      noise({ t: t + 0.005, type: 'bandpass', f: jitter(2600), q: 4, dur: 0.035, gain: 0.08, dest: d }); // bolt clack
+      tone({ t: t + 0.005, f: jitter(1850), dur: 0.05, gain: 0.03, type: 'triangle', dest: d });
+    }
+  },
+  /** The metal lock switch sliding over. */
+  bolt() {
+    if (!ctx) return;
+    const d = out(0.8, 0, 0.2);
+    noise({ type: 'bandpass', f: 1800, f2: 1200, q: 3, dur: 0.07, gain: 0.12, dest: d });
+    noise({ t: 0.07, type: 'highpass', f: 3000, dur: 0.015, gain: 0.25, dest: d });
+    tone({ t: 0.07, f: 2300, dur: 0.06, gain: 0.04, type: 'triangle', dest: d });
+  },
   sw() {
     if (!ctx) return;
     const d = out(0.8, 0, 0.2);

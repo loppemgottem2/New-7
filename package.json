@@ -1,7 +1,7 @@
 {
-  "name": "house-of-intruders",
+  "name": "the-neighbor",
   "version": "1.13.1",
-  "description": "House of Intruders - a mobile 3D game where you clear intruders out of your suburban home. Solo or multiplayer.",
+  "description": "The Neighbor - a mobile 3D game set in a quiet suburban house. Solo or multiplayer.",
   "private": true,
   "main": "server.js",
   "scripts": {

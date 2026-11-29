@@ -1,32 +1,19 @@
-// The Neighbor: the one intruder per house. Squatter brain (picks up and uses items, fights or runs,
-// now and then throws furniture), wearing the old Hider's look.
+// The Neighbor: the one intruder per house.
+// He walks around the house, opens and closes doors and flips light switches at random, picks up items,
+// and uses them: weapons and grenades on you, healing items on himself.
 // The host runs hostUpdate(); every client renders via renderUpdate().
 import { buildHumanoid, INTRUDER_LOOKS, animateRig, startAction, setHeld, flashRig, disposeRig } from './character.js';
 import { makeItemMesh, ITEMS } from './items.js';
 import { angDamp, damp, pick, rand, clamp, wrapAngle } from './util.js';
-import { sfx } from './audio.js';
 import { capsuleHitsRig, startRagdoll, updateRagdoll, stopRagdoll } from './physics.js';
 
-const STRIKE_WIN = { swing: [0.3, 0.72], punch: [0.2, 0.6] };
+const STRIKE_WIN = { swing: [0.3, 0.72] };
 
 export const TYPES = {
-  neighbor: { name: 'The Neighbor', walk: 1.6, run: 4.0 },
+  neighbor: { name: 'The Neighbor' },
 };
 export const TYPE_CODES = ['neighbor'];
-const ACTIONS = [null, 'swing', 'punch', 'throw', 'lift', 'use', 'grenade'];
-
-const LINES = {
-  neighbor: {
-    alert: ['Hey! This is MY spot!', 'Get lost!', "Finders keepers, buddy!", 'You want some?!'],
-    flee: ["Don't hurt me!", 'Okay okay, I\'m going!', 'Not today!', 'Leave me alone!'],
-    pick: ['Ooh, shiny!', 'Mine now.', 'Ha! Free stuff!', "I'll take that."],
-    drop: ['Eh, don\'t need it.', 'Junk.'],
-    idle: ['*mumbles*', 'Any snacks in here?', 'Nice place...', '*hums loudly*'],
-    hurt: ['Ow!', 'Hey!', 'That hurt!'],
-    eat: ['*munch*', 'Mmm.'],
-    throw: ['Catch!', 'HAH!', 'Take THAT!', 'Eat furniture!'],
-  },
-};
+const ACTIONS = [null, 'swing', 'lift', 'use', 'grenade'];
 
 export class Intruder {
   constructor(game, id, type, x, z, rot = 0, diff = 0.5, y = 0) {
@@ -34,28 +21,26 @@ export class Intruder {
     this.id = id;
     this.type = type;
     this.diff = clamp(diff, 0, 1);
-    this.def = this.makeStats(type, this.diff);
+    // stats scale with difficulty (0 = clumsy, 1 = tough)
+    this.def = { walk: 1.6, run: 3.2 + this.diff * 0.9, sight: 8 + this.diff * 5, wpn: 0.5 + this.diff * 0.4 };
     this.x = x; this.z = z; this.y = y; this.vy = 0; this.rot = rot;
-    this.fiddleT = rand(6, 16);
     this.kx = 0; this.kz = 0;
     this.hp = 100;
     this.state = 'wander';
     this.dead = false; this.deadT = 0; this.removed = false;
-    this.path = null; this.pi = 0; this.repathT = 0; this.goal = null;
+    this.path = null; this.pi = 0; this.repathT = 0; this.goal = null; this.stairMode = null;
     this.moveSpeed = 0; this.animSpeed = 0;
-    this.target = null; this.lastSeenT = 99; this.lastKnown = { x, z, y }; this.stairMode = null;
-    this.cd = 0; this.timer = 0; this.thinkT = 0; this.furn = null;
-    this.crouch = 0; this.carry = false;
-    this.actionSeq = 0; this.actionName = null;
-    this.bubbleT = rand(3, 8);
+    this.target = null; this.lastSeenT = 99; this.lastKnown = { x, z, y };
+    this.cd = 0; this.timer = 0; this.thinkT = 0; this.ignoreT = 0;
+    this.fiddleT = rand(6, 16); this.lockT = rand(4, 8); this.lockGoal = null;
+    this.wander = null; this.wanderT = 0;
     this.stuckT = 0; this.lastPos = { x, z };
     this.strike = null;
     this.downT = 0;
-    this.wander = null; this.wanderT = 0;
+    this.heldItem = null; this.itemGoal = null;
     // net interpolation targets
     this.tx = x; this.tz = z; this.ty = y; this.trot = rot;
     this.rig = buildHumanoid(INTRUDER_LOOKS.neighbor);
-    this.heldItem = null;
     this.rig.root.position.set(x, y, z);
     this.rig.root.rotation.y = rot;
     game.scene.add(this.rig.root);
@@ -63,22 +48,8 @@ export class Intruder {
 
   get alive() { return !this.dead; }
 
-  /** Stats scale with difficulty (0 = clumsy, 1 = as tough as the original). */
-  makeStats(type, d) {
-    const base = TYPES[type] || TYPES.neighbor;
-    return { name: base.name, walk: base.walk, run: 3.2 + d * 0.9, sight: 8 + d * 5, fist: Math.round(5 + d * 3), wpn: 0.5 + d * 0.4,
-      aggro: 0.3 + d * 0.45, spread: 0.6 + (1 - d) * 1.6, power: 0.72 + d * 0.15, rest: 1.0 + (1 - d) * 2.0, pause: 0.3 };
-  }
-
-  say(kind, chance = 1) {
-    if (Math.random() > chance) return;
-    const l = LINES.neighbor[kind];
-    if (!l) return;
-    this.game.hostSay(this.id, pick(l));
-  }
-
   act(name) {
-    this.actionSeq = (this.actionSeq + 1) % 1000;
+    this.actionSeq = ((this.actionSeq || 0) + 1) % 1000;
     this.actionName = name;
     startAction(this.rig, name);
   }
@@ -206,9 +177,8 @@ export class Intruder {
     this.kz += dirz * kb;
     if (!hit) this.game.hostFx('hit', this.x, this.z);
     const blast = hit && hit.blast;
-    // heavier weapons and harder hits send them further (knock = how heavy the weapon is)
+    // heavier weapons and harder hits send him further (knock = how heavy the weapon is)
     const heavy = hit ? hit.knock || 0 : 0;
-    // long weapons (broom, shovel, rake) have extra leverage
     const force = Math.min(9.5, 1.6 + amount / 20 + heavy * 9 + (hit && hit.len ? hit.len * 2.2 : 0)) * (blast ? 1.4 : 1);
     this.lastImpulse = { x: dirx * force, y: blast ? force * 0.5 : 0.8 + force * 0.22, z: dirz * force, part: hit?.part || 'torso' };
     if (this.hp <= 0) {
@@ -216,51 +186,33 @@ export class Intruder {
       this.die(fromId);
       return;
     }
-    // every hit staggers them (a split-second ragdoll); heavy hits can knock them over
+    // every hit staggers him (a split-second ragdoll); heavy hits can knock him over
     if (hit && this.downT <= 0) {
       const knockChance = blast ? 0.9 : (hit.knock || 0) * (0.6 + amount / 40);
       const down = Math.random() < knockChance;
-      // a strong hit keeps them limp long enough to actually fly back
       const dur = down ? rand(1.1, 1.8) : Math.min(0.9, 0.14 + force * 0.07);
       this.game.bcast({ e: 'rag', id: this.id, ix: +this.lastImpulse.x.toFixed(2), iy: +this.lastImpulse.y.toFixed(2), iz: +this.lastImpulse.z.toFixed(2), dur: +dur.toFixed(2), part: this.lastImpulse.part });
       this.downT = dur + (down ? 0.5 : 0.1);
-      this.dropFurniture();
       this.strike = null;
     }
-    this.say('hurt', 0.5);
-    if (fromId) { this.target = fromId; this.lastSeenT = 0; }
-    if (!this.throwMode && fromId) {
+    // hit him while he's armed and he comes after you
+    if (fromId && this.weapon()) {
       const p = this.game.aiPlayers().find((pp) => pp.id === fromId);
-      if (p && (this.state === 'wander' || this.state === 'getItem' || Math.random() < 0.4)) this.decide(p);
+      if (p) this.startAttack(p);
     }
   }
 
   die(byId) {
     this.dead = true;
     this.deadT = 0;
-    this.dropFurniture();
-    this.dropItem(true);
+    this.dropItem();
     this.stop();
     const im = this.lastImpulse || { x: 0, y: 1, z: 0, part: 'torso' };
     this.game.bcast({ e: 'rag', id: this.id, ix: +im.x.toFixed(2), iy: +im.y.toFixed(2), iz: +im.z.toFixed(2), dur: -1, part: im.part });
     this.game.hostIntruderDown(this, 'killed', byId);
   }
 
-  dropFurniture() {
-    if (this.furn) {
-      const f = this.furn;
-      f.state = 'flying';
-      f.carrier = null;
-      f.vx = rand(-1, 1); f.vz = rand(-1, 1); f.vy = 0;
-      f.spin = rand(-3, 3); f.sx = rand(-4, 4); f.sz = rand(-4, 4);
-      f.hit = true;
-      this.furn = null;
-    }
-    this.carry = false;
-  }
-
   hostUpdate(dt) {
-    const g = this.game, w = g.world;
     this.mvx = 0; this.mvz = 0;
     if (this.dead) {
       this.deadT += dt;
@@ -268,8 +220,7 @@ export class Intruder {
       this.physics(dt);
       return;
     }
-    this.cd -= dt; this.timer += dt; this.thinkT -= dt; this.lastSeenT += dt;
-    this.bubbleT -= dt;
+    this.cd -= dt; this.timer += dt; this.thinkT -= dt; this.lastSeenT += dt; this.ignoreT -= dt;
     if (this.downT > 0) {
       // knocked over / staggered: physics has the body, the brain waits
       this.downT -= dt;
@@ -277,7 +228,7 @@ export class Intruder {
       this.kx = this.kz = 0;
       return;
     }
-    this.updateNeighbor(dt);
+    this.think(dt);
     this.physics(dt);
     this.openDoors();
     this.fiddle(dt);
@@ -329,7 +280,7 @@ export class Intruder {
     if (this.moveSpeed < 0.3) return;
     const w = this.game.world;
     for (const it of w.inter.values()) {
-      if (it.kind !== 'door' || it.open || Math.abs(it.pos.y - (this.y + 1.15)) > 1.0) continue;
+      if (it.kind !== 'door' || it.open || it.locked || Math.abs(it.pos.y - (this.y + 1.15)) > 1.0) continue;
       const d = Math.hypot(it.pos.x - this.x, it.pos.z - this.z);
       if (d < 1.05) {
         // only if heading roughly toward the door
@@ -339,15 +290,18 @@ export class Intruder {
     }
   }
 
-  /** Now and then flip a nearby door or light switch (more often on higher difficulty). */
+  /** Now and then flip a nearby door or light switch (more often on higher difficulty). Never locked doors. */
   fiddle(dt) {
     this.fiddleT -= dt;
     if (this.fiddleT > 0) return;
-    this.fiddleT = rand(14, 32) / (0.6 + this.diff * 0.6);
-    if (Math.random() > 0.3 + this.diff * 0.35) return;
+    this.fiddleT = rand(10, 24) / (0.6 + this.diff * 0.6);
+    if (this.state === 'attack' || Math.random() > 0.45 + this.diff * 0.3) return;
     let best = null, bd = 1.6;
     for (const it of this.game.world.inter.values()) {
-      if (it.kind !== 'switch' && it.kind !== 'door') continue;
+      if (it.kind !== 'switch' && it.kind !== 'door' && it.kind !== 'lock') continue;
+      if (it.kind === 'door' && it.locked && !it.open) continue;
+      // it's his house: he locks up far more often than he unlocks
+      if (it.kind === 'lock' && Math.random() > (it.open ? 0.15 : 0.85)) continue;
       if (Math.abs(it.pos.y - (this.y + 1.15)) > 1.0) continue;
       const d = Math.hypot(it.pos.x - this.x, it.pos.z - this.z);
       if (d < bd) { bd = d; best = it; }
@@ -369,284 +323,152 @@ export class Intruder {
     return { x: p.x, z: p.z, level: r.level || 0 };
   }
 
-  // ---------------- FURNITURE THROWING (fetch -> lift -> carry -> windup -> recover)
-  updateThrow(dt) {
-    const w = this.game.world;
-    const tgt = this.targetPlayer();
-    if (this.target && (!tgt || tgt.dead)) { this.target = null; }
-    let tVis = false, tDist = 99;
-    if (this.target && tgt) {
-      tDist = Math.hypot(tgt.x - this.x, tgt.z - this.z);
-      tVis = tDist < this.def.sight + 2 && this.canSee(tgt);
-      if (tVis) { this.lastSeenT = 0; this.lastKnown = { x: tgt.x, z: tgt.z, y: tgt.y || 0 }; }
-    }
-    const lose = () => { this.target = null; this.dropFurniture(); this.state = 'idle'; };
-    switch (this.state) {
-      case 'fetch': {
-        if (this.furn) { this.state = 'carry'; break; }
-        if (this.lastSeenT > 10) { lose(); break; }
-        if (!this.reserve || this.reserve.state !== 'rest') {
-          this.reserve = this.findFurniture();
-          this.path = null;
-          if (!this.reserve) { this.state = 'idle'; break; }
-        }
-        const f = this.reserve;
-        const d = Math.hypot(f.x - this.x, f.z - this.z);
-        if (d < 0.85) {
-          this.stop();
-          this.face(f.x, f.z, dt);
-          this.state = 'lift'; this.timer = 0; this.act('lift');
-        } else {
-          this.navTo(f.x, f.z, this.def.run, dt, 1.0, 0.6);
-        }
-        break;
-      }
-      case 'lift': {
-        this.stop();
-        const f = this.reserve;
-        if (!f || f.state !== 'rest') { this.state = 'fetch'; this.reserve = null; break; }
-        if (this.timer > 0.4) {
-          f.state = 'carried'; f.carrier = this.id; this.furn = f; this.reserve = null;
-          this.carry = true;
-          this.state = 'carry';
-          this.path = null;
-        }
-        break;
-      }
-      case 'carry': {
-        this.carry = true;
-        if (!this.furn) { this.state = 'fetch'; break; }
-        if (!this.target || this.lastSeenT > 9) { lose(); break; }
-        if (tVis && tDist < 10 && tDist > 1.2 && this.cd <= 0) {
-          this.stop();
-          // sometimes he hesitates before throwing
-          if (Math.random() < this.def.pause) { this.cd = rand(0.6, 1.6); break; }
-          this.state = 'windup'; this.timer = 0; this.act('throw');
-          if (Math.random() < 0.5) this.say('throw');
-        } else if (tVis && tDist <= 1.2) {
-          // too close: back off a bit
-          this.steer(this.x - (tgt.x - this.x), this.z - (tgt.z - this.z), this.def.run * 0.6, dt);
-        } else {
-          this.navTo(this.lastKnown.x, this.lastKnown.z, this.def.run * 0.92, dt, 0.6, 0.35, w.levelOf(this.lastKnown.y ?? this.y));
-        }
-        break;
-      }
-      case 'windup': {
-        this.stop();
-        if (tgt) this.face(tgt.x, tgt.z, dt, 16);
-        if (this.timer > 0.27) {
-          if (this.furn && tgt) this.throwFurniture(tgt);
-          this.carry = false;
-          this.state = 'recover'; this.timer = 0; this.cd = 0.4 + rand(0, this.def.rest * 0.5);
-        }
-        break;
-      }
-      case 'recover': {
-        this.stop();
-        if (this.timer > 0.5 + rand(0, this.def.rest) * 0.02 + this.def.rest * 0.5) {
-          this.state = 'idle';
-        }
-        break;
-      }
-      default: this.state = 'idle';
-    }
+  // ---------------- ITEMS
+  /** The held item if it can be used on a player (a melee weapon or a grenade). */
+  weapon() {
+    const def = this.heldItem ? ITEMS[this.heldItem] : null;
+    return def && (def.kind === 'melee' || def.kind === 'throw') ? def : null;
   }
 
-  findFurniture(maxD = 13) {
-    let best = null, bd = maxD;
-    for (const f of this.game.world.furniture) {
-      if (f.state !== 'rest' || Math.abs(f.y - this.y) > 1.2) continue;
-      let taken = false;
-      for (const o of this.game.intruders.values()) if (o !== this && o.reserve === f) taken = true;
-      if (taken) continue;
-      const d = Math.hypot(f.x - this.x, f.z - this.z);
-      if (d < bd) { bd = d; best = f; }
-    }
-    return best;
-  }
-
-  throwFurniture(tgt) {
-    const f = this.furn;
-    this.furn = null;
-    const fwdx = Math.sin(this.rot), fwdz = Math.cos(this.rot);
-    const sx = this.x + fwdx * 0.4, sz = this.z + fwdz * 0.4, sy = this.y + 2.0;
-    // lead the target a little
-    const lead = 0.25 * this.diff;
-    // random aim spread (worse on lower difficulty)
-    const sa = rand(0, Math.PI * 2), sr = rand(0, 1) * this.def.spread;
-    const tx = tgt.x + (tgt.vx || 0) * lead + Math.cos(sa) * sr, tz = tgt.z + (tgt.vz || 0) * lead + Math.sin(sa) * sr;
-    const dx = tx - sx, dz = tz - sz;
-    const d = Math.max(0.5, Math.hypot(dx, dz));
-    // random throw strength, a little weaker than before
-    const vh = clamp(7 + d * 0.8, 8, 15) * clamp(this.def.power + rand(-0.08, 0.06), 0.6, 1.0);
-    const t = d / vh;
-    const ty = (tgt.y || 0) + 0.9 + rand(-0.3, 0.3) * (1 - this.diff);
-    const vy = (ty - sy + 0.5 * 9.8 * t * t) / t;
-    f.state = 'flying'; f.carrier = null; f.hit = false;
-    f.x = sx; f.z = sz; f.y = sy - f.h / 2;
-    f.vx = (dx / d) * vh; f.vz = (dz / d) * vh; f.vy = vy;
-    f.spin = rand(-6, 6); f.sx = rand(-3, 3); f.sz = rand(-3, 3);
-    f.thrower = this.id;
-    this.thrownOnce = true;
-    this.game.hostFx('throw', this.x, this.z);
-  }
-
-  pickFleePoint(threatP) {
-    const w = this.game.world;
-    let best = null, bd = -1;
-    for (let i = 0; i < 10; i++) {
-      const p = this.randomRoomPoint();
-      const d = Math.hypot(p.x - threatP.x, p.z - threatP.z);
-      if (d > bd) { bd = d; best = p; }
-    }
-    return best;
-  }
-
-  // ---------------- NEIGHBOR (squatter brain)
-  dropItem(silent = false) {
+  dropItem() {
     if (!this.heldItem) return;
     const w = this.game.world;
     const y = w.groundAt(this.x, this.z, 0.2, this.y + 0.3);
     this.game.hostSpawnItem(this.heldItem, this.x + Math.sin(this.rot) * 0.4, y + 0.02, this.z + Math.cos(this.rot) * 0.4);
-    if (!silent) this.say('drop', 0.6);
     this.heldItem = null;
   }
 
+  /** The nearest item he can see inside the house. */
   findItem() {
     const g = this.game, w = g.world;
     let best = null, bd = 9;
     for (const it of g.items.values()) {
       if (it.container && !w.isContainerOpen(it.container)) continue;
-      if (Math.abs(it.y - this.y) > 1.5) continue;
+      if (Math.abs(it.y - this.y) > 1.5 || !w.roomAt(it.x, it.z, it.y)) continue;
       const d = Math.hypot(it.x - this.x, it.z - this.z);
       if (d < bd && !w.losBlocked(this.x, this.z, it.x, it.z, 0.9, this.y)) { bd = d; best = it; }
     }
     return best;
   }
 
-  kitchenPoint() {
-    const w = this.game.world;
-    const k = w.rooms.find((r) => r.id === 'kitchen' && r.level === w.levelOf(this.y)) || w.rooms.find((r) => r.id === 'kitchen');
-    if (!k || Math.random() < 0.35) return this.randomRoomPoint();
-    const p = (w.navs[k.level] || w.nav).randomPointIn(k.rect, 0.45);
-    return { x: p.x, z: p.z, level: k.level || 0 };
-  }
-
-  decide(p) {
+  // ---------------- BRAIN: wander / getItem / attack
+  startAttack(p) {
+    this.state = 'attack';
     this.target = p.id; this.lastSeenT = 0; this.lastKnown = { x: p.x, z: p.z, y: p.y || 0 };
-    this.decideT = rand(4, 7);
     this.path = null;
-    // now and then grab furniture and throw it
-    if (Math.random() < 0.12 && this.findFurniture(8)) {
-      this.throwMode = true; this.thrownOnce = false; this.throwT = 0;
-      this.state = 'fetch'; this.reserve = null;
-      this.say('alert');
-      return;
-    }
-    if (Math.random() < this.def.aggro) { this.state = 'attack'; this.say('alert', 0.7); }
-    else { this.state = 'flee'; this.fleeGoal = null; this.timer = 0; this.say('flee', 0.7); }
   }
 
-  updateNeighbor(dt) {
+  /** Armed and he sees you: he goes for you if he feels like it. */
+  lookForPlayers() {
+    if (this.thinkT > 0) return false;
+    this.thinkT = 0.35;
+    if (!this.weapon() || this.ignoreT > 0) return false;
+    // only players inside the house (he can't get at you through a locked door)
+    const w = this.game.world;
+    const v = this.visiblePlayers(this.def.sight, 5, Math.PI * 1.2).filter(({ p }) => w.isInside(p.x, p.z));
+    if (!v.length) return false;
+    if (Math.random() < 0.55 + this.diff * 0.35) { this.startAttack(v[0].p); return true; }
+    this.ignoreT = rand(4, 9);
+    return false;
+  }
+
+  /** Now and then go and check the outside doors: lock them (usually) or unlock one (rarely). */
+  planLock(dt) {
+    this.lockT -= dt;
+    if (this.lockT > 0) return false;
+    this.lockT = rand(5, 10);
+    const locks = [...this.game.world.inter.values()].filter((it) => it.kind === 'lock');
+    const open = locks.filter((l) => !l.open);
+    let goal = null, want = true;
+    if (open.length && Math.random() < 0.75) goal = open[Math.floor(Math.random() * open.length)];
+    else if (!open.length && locks.length && Math.random() < 0.06) { goal = locks[Math.floor(Math.random() * locks.length)]; want = false; }
+    if (!goal) return false;
+    this.lockGoal = { id: goal.id, want };
+    this.state = 'lockDoor'; this.path = null; this.timer = 0;
+    return true;
+  }
+
+  think(dt) {
     const g = this.game, w = g.world;
-    if (this.throwMode) {
-      this.throwT += dt;
-      this.updateThrow(dt);
-      if ((this.thrownOnce && this.state !== 'recover') || this.state === 'idle' || this.throwT > 25) {
-        this.dropFurniture();
-        this.throwMode = false; this.state = 'wander'; this.wander = null; this.reserve = null;
-      }
-      return;
-    }
-    const tgt = this.targetPlayer();
-    if (this.target && (!tgt || tgt.dead)) { this.target = null; if (this.state === 'attack' || this.state === 'flee') this.state = 'wander'; }
-    // eat / patch up when hurt
-    if (this.heldItem && ITEMS[this.heldItem]?.kind === 'heal' && this.hp < 60 && this.cd <= 0) {
+    // patch himself up when hurt
+    const held = this.heldItem ? ITEMS[this.heldItem] : null;
+    if (held && held.kind === 'heal' && this.hp < 60 && this.cd <= 0) {
       this.act('use'); this.cd = 1.2;
-      this.hp = Math.min(100, this.hp + ITEMS[this.heldItem].heal);
+      this.hp = Math.min(100, this.hp + held.heal);
       this.heldItem = null;
-      this.say('eat', 0.6);
     }
     switch (this.state) {
       case 'wander': {
         this.wanderT -= dt;
-        if (!this.wander || this.wanderT <= 0) { this.wander = this.kitchenPoint(); this.wanderT = rand(4, 9); this.path = null; }
+        if (!this.wander || this.wanderT <= 0) { this.wander = this.randomRoomPoint(); this.wanderT = rand(5, 10); this.path = null; }
         if (this.navTo(this.wander.x, this.wander.z, this.def.walk, dt, 99, 0.35, this.wander.level)) this.stop();
-        if (this.bubbleT <= 0) { this.say('idle', 0.4); this.bubbleT = rand(9, 16); }
-        if (this.thinkT <= 0) {
-          this.thinkT = 0.35;
-          const v = this.visiblePlayers(this.def.sight, 5, Math.PI * 1.2);
-          if (v.length) { this.decide(v[0].p); break; }
-          if (this.timer > 2.5) {
-            this.timer = 0;
-            if (!this.heldItem && Math.random() < 0.55) {
-              const it = this.findItem();
-              if (it) { this.itemGoal = it.id; this.state = 'getItem'; this.path = null; }
-            } else if (this.heldItem && Math.random() < 0.07) this.dropItem();
-          }
+        if (this.lookForPlayers()) break;
+        if (this.planLock(dt)) break;
+        if (this.timer > 2.5) {
+          this.timer = 0;
+          if (!this.heldItem && Math.random() < 0.55) {
+            const it = this.findItem();
+            if (it) { this.itemGoal = it.id; this.state = 'getItem'; this.path = null; }
+          } else if (this.heldItem && Math.random() < 0.07) this.dropItem();
         }
         break;
       }
       case 'getItem': {
         const it = g.items.get(this.itemGoal);
-        if (!it || this.heldItem) { this.state = 'wander'; break; }
+        if (!it || this.heldItem || (it.container && !w.isContainerOpen(it.container))) { this.state = 'wander'; break; }
         if (Math.hypot(it.x - this.x, it.z - this.z) < 0.75) {
           this.stop();
           this.act('lift');
           g.bcast({ e: 'idel', id: it.id });
           this.heldItem = it.type;
-          this.say('pick', 0.6);
           this.state = 'wander'; this.timer = 0;
         } else this.navTo(it.x, it.z, this.def.walk * 1.4, dt, 99, 0.5, w.levelOf(it.y));
-        if (this.thinkT <= 0) {
-          this.thinkT = 0.35;
-          const v = this.visiblePlayers(this.def.sight, 5, Math.PI * 1.2);
-          if (v.length) this.decide(v[0].p);
+        break;
+      }
+      case 'lockDoor': {
+        const lk = this.lockGoal && w.inter.get(this.lockGoal.id);
+        if (!lk || this.timer > 40) { this.state = 'wander'; this.lockGoal = null; break; }
+        if (this.lookForPlayers()) break;
+        const sx = lk.pos.x + lk.nx * 0.5, sz = lk.pos.z + lk.nz * 0.5;
+        if (this.navTo(sx, sz, this.def.walk * 1.2, dt, 99, 0.35, w.levelOf(lk.door.y0 + 0.1))) {
+          this.stop();
+          this.face(lk.pos.x, lk.pos.z, 1, 30);
+          if (this.lockGoal.want && lk.door.open) g.hostSetInter(lk.door.id, false); // shut it first
+          if (lk.open !== this.lockGoal.want) { this.act('use'); g.hostSetInter(lk.id, this.lockGoal.want); }
+          this.state = 'wander'; this.lockGoal = null; this.wander = null; this.timer = 0;
         }
         break;
       }
       case 'attack': {
-        if (!tgt) { this.state = 'wander'; break; }
+        const tgt = this.targetPlayer();
+        const wpn = this.weapon();
+        if (!tgt || tgt.dead || !wpn) { this.state = 'wander'; this.target = null; break; }
         const d = Math.hypot(tgt.x - this.x, tgt.z - this.z);
         const vis = this.canSee(tgt);
         if (vis) { this.lastSeenT = 0; this.lastKnown = { x: tgt.x, z: tgt.z, y: tgt.y || 0 }; }
         if (this.lastSeenT > 6) { this.state = 'wander'; this.target = null; break; }
-        this.decideT -= dt;
-        if (this.decideT <= 0 && vis) { this.decide(tgt); break; }
-        const held = this.heldItem ? ITEMS[this.heldItem] : null;
-        if (held && held.kind === 'throw' && vis && d > 3.5 && d < 12 && this.cd <= 0) {
-          // throw the grenade it picked up
-          this.stop(); this.face(tgt.x, tgt.z, dt, 20);
-          this.act('grenade'); this.cd = 2.5;
-          this.heldItem = null;
-          this.game.hostIntruderGrenade(this, tgt);
+        if (wpn.kind === 'throw') {
+          // lob the grenade from a distance
+          if (vis && d > 3.5 && d < 12 && this.cd <= 0) {
+            this.stop(); this.face(tgt.x, tgt.z, dt, 20);
+            this.act('grenade'); this.cd = 2.5;
+            this.heldItem = null;
+            g.hostIntruderGrenade(this, tgt);
+          } else if (vis && d <= 3.5) {
+            this.steer(this.x - (tgt.x - this.x), this.z - (tgt.z - this.z), this.def.run * 0.7, dt); // back off first
+          } else this.navTo(this.lastKnown.x, this.lastKnown.z, this.def.run, dt, 0.5, 3, w.levelOf(this.lastKnown.y ?? this.y));
           break;
         }
-        const melee = held && held.kind === 'melee' ? held : null;
-        const range = melee ? Math.min(1.35, 0.7 + (melee.hit ? melee.hit.len : 0.3)) : 0.95;
+        const range = Math.min(1.35, 0.7 + (wpn.hit ? wpn.hit.len : 0.3));
         if (d < range && vis) {
           this.stop();
           this.face(tgt.x, tgt.z, dt, 16);
           if (this.cd <= 0) {
-            this.act(melee ? 'swing' : 'punch');
-            this.cd = (melee ? melee.cd : 0.8) + 0.5 + (1 - this.diff) * 0.5;
-            this.strike = { action: melee ? 'swing' : 'punch', dmg: melee ? Math.round(melee.dmg * this.def.wpn) : this.def.fist, hit: melee ? melee.hit : null, done: new Set() };
+            this.act('swing');
+            this.cd = wpn.cd + 0.5 + (1 - this.diff) * 0.5;
+            this.strike = { action: 'swing', dmg: Math.round(wpn.dmg * this.def.wpn), hit: wpn.hit || null, mat: wpn.mat || 'wood', done: new Set() };
           }
         } else this.navTo(this.lastKnown.x, this.lastKnown.z, this.def.run, dt, 0.5, range * 0.7, w.levelOf(this.lastKnown.y ?? this.y));
-        break;
-      }
-      case 'flee': {
-        this.decideT -= dt;
-        const v = this.visiblePlayers(this.def.sight + 2, 6);
-        const threat = v.length ? v[0].p : null;
-        if (threat && (!this.fleeGoal || this.timer > 3)) { this.fleeGoal = this.pickFleePoint(threat); this.timer = 0; this.path = null; }
-        if (this.fleeGoal) {
-          if (this.navTo(this.fleeGoal.x, this.fleeGoal.z, this.def.run, dt, 99, 0.5, this.fleeGoal.level)) {
-            this.stop();
-            if (!threat && this.timer > 2.5) { this.state = 'wander'; this.target = null; }
-          }
-        } else this.state = 'wander';
-        if (threat && this.decideT <= 0) this.decide(threat);
         break;
       }
       default: this.state = 'wander';
@@ -658,17 +480,12 @@ export class Intruder {
     this.path = null;
     this.tx = this.x; this.tz = this.z;
     if (this.dead) return;
-    // drop anything it was carrying under the old host
-    const f = this.game.world.furniture.find((ff) => ff.state === 'carried' && ff.carrier === this.id);
-    if (f) { this.furn = f; this.dropFurniture(); }
-    this.throwMode = false; this.state = 'wander'; this.target = null;
+    this.state = 'wander'; this.target = null;
   }
 
   // ================= NETWORK =================
   snap() {
     let flags = 0;
-    if (this.crouch > 0.5) flags |= 1;
-    if (this.carry) flags |= 2;
     if (this.dead) flags |= 8;
     return [this.id, Math.max(0, TYPE_CODES.indexOf(this.type)), +this.x.toFixed(2), +this.z.toFixed(2), +this.y.toFixed(2), +this.rot.toFixed(2),
       Math.round(this.hp), flags, this.actionSeq, ACTIONS.indexOf(this.actionName), +this.animSpeed.toFixed(1), this.heldItem || ''];
@@ -679,8 +496,6 @@ export class Intruder {
     if (s[6] < this.hp) flashRig(this.rig);
     this.hp = s[6];
     const f = s[7];
-    this.crouch = f & 1 ? 1 : 0;
-    this.carry = !!(f & 2);
     this.dead = !!(f & 8);
     this.netSpeed = s[10];
     if (this.dead && !(this.rig.rag && this.rig.rag.active) && !this.ragDone) { this.ragDone = true; this.startRag(0, 0.5, 0, -1, 'torso'); }
@@ -723,7 +538,7 @@ export class Intruder {
       st.done.add(p.id);
       const mul = part === 'head' ? 1.4 : part === 'torso' ? 1 : 0.8;
       this.game.hostDamagePlayer(p.id, Math.round(st.dmg * mul), this.x, this.z, this.type);
-      this.game.hostFx(st.hit ? 'imp_wood' : 'imp_fist', p.x, p.z);
+      this.game.hostFx('imp_' + (st.mat || 'wood'), p.x, p.z);
     }
   }
 
@@ -756,15 +571,14 @@ export class Intruder {
     r.root.rotation.y = this.rot;
     const a = r.anim;
     a.speed = this.dead ? 0 : this.animSpeed;
-    a.carry = this.carry && !this.dead;
-    a.crouch = damp(a.crouch, this.crouch, 6, dt);
+    a.carry = false;
+    a.crouch = damp(a.crouch, 0, 6, dt);
     a.dead = this.dead ? 1 : 0;
     const want = this.dead ? null : this.heldItem;
     if (r.heldType !== want) setHeld(r, want, makeItemMesh);
-    a.hold = !!want && !this.carry;
+    a.hold = !!want;
     animateRig(r, dt);
     if (this.game.isHost && this.strike) this.checkStrike();
   }
 }
 
-export { sfx };

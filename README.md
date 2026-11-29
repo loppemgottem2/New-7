@@ -1,4 +1,4 @@
-# House of Intruders
+# The Neighbor
 
 A 3D mobile game (landscape, touch controls). You come home to your house in a quiet suburban
 neighborhood and find that intruders have moved in. Kill them or get them out, room by room,
@@ -27,7 +27,7 @@ traffic. For play over the internet, deploy it to any Node host that supports We
 | Arrow button | Jump |
 | Crouch button | Crouch (toggle): crouch-walk and squeeze under low gaps |
 | Throw button | Throw what's in your hand. Grenades: press the sword button to pull the pin, then THROW before it goes off in your hand |
-| Doors | Tap anywhere on a door to open or close it |
+| Doors | Tap anywhere on a door to open or close it. Tap a door's lock switch (inside) to lock or unlock it |
 | Pop-up prompts | Tap "Pick up", "Open", "Turn On"... on the prompt floating over the object |
 | Hotbar, backpack | Tap a slot to hold that item. The backpack opens the inventory: tap an item, then a slot, to move it. Drop or use items from there |
 | Leave | Back to the main menu (asks you to confirm) |
@@ -63,9 +63,15 @@ evening sun coming through the windows.
 ### The Neighbor (100 health)
 
 Every house has exactly one intruder: **the Neighbor**, an old to middle-aged man in a brown sweater and jeans.
-He hangs around the kitchen, picks up items like you do (one at a time), drops them, and uses them on you:
-weapons, grenades, or healing himself. When he spots you he randomly fights or runs, and now and then
-throws furniture. He drops whatever he's holding when he goes down.
+It's his house. He walks from room to room, opens and closes doors and flips light switches at random,
+and keeps the front and back doors locked (now and then he unlocks one). He picks up items one at a time:
+he hits you with weapons, throws grenades at you, and uses healing items on himself. He drops whatever
+he's holding when he goes down.
+
+### Locked doors
+
+The front and back doors start locked. Each has a metal lock switch on the inside wall next to the door:
+tap it to lock or unlock. Tap a locked door and it only budges in its frame: "It's locked."
 
 Items spawn around the house: grenades, a first aid kit, sodas in the fridge, a kitchen knife, a frying pan and a flashlight.
 Outside you'll find a broom, rake, shovel, baseball bat and golf club.

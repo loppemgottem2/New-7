@@ -1,5 +1,5 @@
 'use strict';
-// House of Intruders - static file server + multiplayer relay server.
+// The Neighbor - static file server + multiplayer relay server.
 // Rooms ("servers") are identified by a unique code. One player in each room is the
 // host: their client simulates the intruders and the house; everyone else sends
 // requests to the host and receives the world state from it. If the host leaves,
@@ -194,5 +194,5 @@ const heartbeat = setInterval(() => {
 wss.on('close', () => clearInterval(heartbeat));
 
 server.listen(PORT, () => {
-  console.log(`House of Intruders running at http://localhost:${PORT}`);
+  console.log(`The Neighbor running at http://localhost:${PORT}`);
 });

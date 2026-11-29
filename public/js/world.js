@@ -1087,8 +1087,49 @@ export class World {
         : this.addRect(c - t, a0, c + t, a1, 2.2, { door: id });
       const mid = (a0 + a1) / 2;
       const pos = axis === 'x' ? new THREE.Vector3(mid, 1.15 + this.yb, c) : new THREE.Vector3(c, 1.15 + this.yb, mid);
-      this.inter.set(id, { id, kind: 'door', name, pos, size: 'l', open: false, pivot, base: pivot.rotation.y, angle: 0, openAngle: sign * (Math.PI / 2 - 0.08), rect, axis, c, mid, width: w, y0: this.yb, seg: null });
+      const door = { id, kind: 'door', name, pos, size: 'l', open: false, locked: false, pivot, base: pivot.rotation.y, angle: 0, openAngle: sign * (Math.PI / 2 - 0.08), rect, axis, c, mid, width: w, y0: this.yb, seg: null, rattleT: 0 };
+      this.inter.set(id, door);
+      if (id === 'door_front' || id === 'door_back') this.addDoorLock(door, a1);
     }
+  }
+
+  /** A simple metal lock switch on the inside wall, next to the door's latch side. Outside doors start locked. */
+  addDoorLock(door, a1) {
+    const { axis, c } = door;
+    // which side of the wall is inside the house
+    const sg = axis === 'x' ? (this.isInside(a1 - 0.2, c - 0.4) ? -1 : 1) : (this.isInside(c - 0.4, a1 - 0.2) ? -1 : 1);
+    const t = WALL_T / 2 + 0.015;
+    const along = a1 + 0.13;
+    const x = axis === 'x' ? along : c + sg * t, z = axis === 'x' ? c + sg * t : along;
+    const nx = axis === 'x' ? 0 : sg, nz = axis === 'x' ? sg : 0;
+    const g = this.group(x, z, Math.atan2(nx, nz));
+    g.position.y = 1.05;
+    const steel = M('#8d949b', { rough: 0.35, metal: 0.85 });
+    this.box(0.075, 0.17, 0.012, steel, 0, 0, 0, g).castShadow = false;
+    for (const sy of [0.065, -0.065]) this.mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.006, 8), M('#5a5f64', { metal: 0.9, rough: 0.3 }), 0, sy, 0.008, g).rotation.x = Math.PI / 2;
+    // the lever: sideways = locked, straight up = unlocked
+    const lever = new THREE.Group();
+    lever.position.set(0, 0, 0.014);
+    g.add(lever);
+    this.mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.012, 14), steel, 0, 0, 0, lever, false).rotation.x = Math.PI / 2;
+    this.box(0.014, 0.06, 0.014, M('#c9ced3', { rough: 0.25, metal: 0.9 }), 0, 0.025, 0.008, lever, false).castShadow = false;
+    // little red/green window: red = locked
+    const dot = new THREE.MeshStandardMaterial({ color: '#c0392b', emissive: '#c0392b', emissiveIntensity: 0.4, roughness: 0.5 });
+    this.box(0.022, 0.012, 0.006, dot, 0, -0.055, 0.008, g, false).castShadow = false;
+    // a bigger invisible target so it's easy to tap
+    const hit = new THREE.Mesh(boxGeo(0.3, 0.36, 0.08), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    hit.position.z = 0.03;
+    g.add(hit);
+    const id = 'lk_' + door.id;
+    const it = { id, kind: 'lock', name: door.name + ' Lock', pos: new THREE.Vector3(x + nx * 0.05, 1.05 + this.yb, z + nz * 0.05), nx, nz, size: 's', open: false, lever, dot, hit, door };
+    this.inter.set(id, it);
+    this.setInter(id, true);
+  }
+
+  /** A locked door budges in its frame for a moment. */
+  rattleDoor(id) {
+    const it = this.inter.get(id);
+    if (it && it.kind === 'door') it.rattleT = 0.55;
   }
 
   /** Put the switch next to the room's door on the latch side, where the open door doesn't cover it. */
@@ -1928,6 +1969,12 @@ export class World {
     if (!it) return;
     it.open = !!open;
     if (it.kind === 'door') this.navDirty = true;
+    if (it.kind === 'lock') {
+      it.door.locked = it.open;
+      it.lever.rotation.z = it.open ? -Math.PI / 2 : 0;
+      const col = it.open ? '#c0392b' : '#2fa84f';
+      it.dot.color.set(col); it.dot.emissive.set(col);
+    }
     if (it.kind === 'switch') {
       it.room.on = it.open;
       it.room.light.intensity = it.open ? it.room.light.userData.on : 0;
@@ -1945,6 +1992,7 @@ export class World {
   }
   interLabel(it) {
     if (it.kind === 'switch') return it.open ? 'Turn Off' : 'Turn On';
+    if (it.kind === 'lock') return it.open ? 'Unlock' : 'Lock';
     return it.open ? 'Close' : 'Open';
   }
   isContainerOpen(id) {
@@ -2018,7 +2066,12 @@ export class World {
       if (it.kind === 'door' || it.kind === 'cab') {
         const target = it.open ? it.openAngle : 0;
         it.angle += (target - it.angle) * (1 - Math.exp(-9 * dt));
-        it.pivot.rotation.y = (it.base || 0) + it.angle;
+        let wob = 0;
+        if (it.rattleT > 0) { // budging against the bolt
+          it.rattleT -= dt;
+          wob = Math.sin(it.rattleT * 48) * 0.035 * Math.min(1, it.rattleT / 0.2) * Math.sign(it.openAngle || 1);
+        }
+        it.pivot.rotation.y = (it.base || 0) + it.angle + wob;
         if (it.rect) it.rect.active = Math.abs(it.angle) < 0.45;
         if (it.kind === 'door') {
           it.pivot.updateMatrixWorld(true);
@@ -2044,7 +2097,7 @@ export class World {
 
   /** Reset doors/lights/furniture of the current house. */
   resetState() {
-    for (const it of this.inter.values()) this.setInter(it.id, false);
+    for (const it of this.inter.values()) this.setInter(it.id, it.kind === 'lock');
     for (const it of this.inter.values()) { if (it.pivot) { it.angle = 0; it.pivot.rotation.y = it.base || 0; } if (it.rect) it.rect.active = true; }
     for (const f of this.furniture) {
       f.x = f.tx = f.home.x; f.z = f.tz = f.home.z; f.y = f.ty = f.home.y; f.ry = f.home.ry; f.rx = f.rz = 0;

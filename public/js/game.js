@@ -301,8 +301,17 @@ export class Game {
         this.world.setInter(e.id, !!e.v);
         if (was !== !!e.v) {
           const d = this.me.pos.distanceTo(it.pos);
-          if (it.kind === 'switch') { if (d < 12) sfx.sw(); } else sfx.door(d);
+          if (it.kind === 'switch') { if (d < 12) sfx.sw(); } else if (it.kind === 'lock') { if (d < 12) sfx.bolt(); } else sfx.door(d);
         }
+        break;
+      }
+      case 'rattle': {
+        if (!host) return;
+        const it = this.world.inter.get(e.id);
+        if (!it) return;
+        this.world.rattleDoor(e.id);
+        sfx.rattle(this.me.pos.distanceTo(it.pos));
+        if (e.by === this.myId) this.hud.subtitle("It's locked.");
         break;
       }
       case 'iadd': if (host) this.addItemLocal(e.it); break;
@@ -539,7 +548,6 @@ export class Game {
     const vy = ((tgt.y || 0) + 0.2 - sy + 0.5 * 14 * t * t) / t;
     const id = this.newId('g');
     this.bcast({ e: 'gren', id, x: +sx.toFixed(2), y: +sy.toFixed(2), z: +sz.toFixed(2), vx: +(dx / t).toFixed(2), vy: +vy.toFixed(2), vz: +(dz / t).toFixed(2), owner: intr.id, fuse: 2.4 });
-    this.hostSay(intr.id, pick(['Catch!', 'Fire in the hole!', 'Heads up!']));
   }
 
   hostIntruderDown(intr, how, byId) {
@@ -555,6 +563,8 @@ export class Game {
       case 'toggle': {
         const it = w.inter.get(m.id);
         if (!it) return;
+        // a locked door only rattles in its frame
+        if (it.kind === 'door' && it.locked && !it.open) { this.bcast({ e: 'rattle', id: m.id, by: from }); return; }
         this.bcast({ e: 'iset', id: m.id, v: it.open ? 0 : 1 });
         break;
       }
@@ -621,22 +631,15 @@ export class Game {
     } else if ((this.phase === 'won' || this.phase === 'lost') && this.phaseT <= 0) this.startRound();
   }
 
-  /** Random floor, then a room weighted by darkness and the neighbor's favorite rooms, then a spot. */
+  /** Random floor, then a room weighted by darkness, then a spot. */
   pickSpawn() {
     const w = this.world;
-    const kitchen = w.rooms.find((r) => r.id === 'kitchen');
-    let rooms;
-    if (kitchen && Math.random() < 0.55) rooms = [kitchen];
-    else {
-      const li = Math.floor(Math.random() * w.levels.length);
-      rooms = w.rooms.filter((r) => (r.level || 0) === li);
-      if (!rooms.length) rooms = w.rooms;
-    }
-    const fav = ['kitchen', 'storage', 'laundry', 'attic'];
+    const li = Math.floor(Math.random() * w.levels.length);
+    let rooms = w.rooms.filter((r) => (r.level || 0) === li);
+    if (!rooms.length) rooms = w.rooms;
     const weights = rooms.map((r) => {
       const cx = (r.rect.x0 + r.rect.x1) / 2, cz = (r.rect.z0 + r.rect.z1) / 2;
-      const dark = w.lightAt(cx, cz, r.base) < 0.35;
-      return (dark ? 1.7 : 1) * (fav.includes(r.id) ? 1.8 : 1);
+      return w.lightAt(cx, cz, r.base) < 0.35 ? 1.7 : 1;
     });
     let t = Math.random() * weights.reduce((a, b) => a + b, 0), room = rooms[0];
     for (let i = 0; i < rooms.length; i++) { t -= weights[i]; if (t <= 0) { room = rooms[i]; break; } }
@@ -1381,7 +1384,7 @@ export class Game {
       cands.push({ s: score(it.x, it.y, it.z, d), t: { item: it, name: def.name + (it.count > 1 ? ` x${it.count}` : ''), action: 'Pick up', size: def.size, pos: [it.x, it.y + (it.mesh.userData.height || 0.1) * 0.5 + 0.12, it.z] } });
     }
     for (const it of w.inter.values()) {
-      if (it.kind === 'door') continue; // doors: just tap the door itself
+      if (it.kind === 'door' || it.kind === 'lock') continue; // doors and door locks: just tap them
       const d = Math.hypot(it.pos.x - me.pos.x, it.pos.z - me.pos.z);
       const range = it.kind === 'door' ? 1.7 : 1.45;
       if (d > range || Math.abs(it.pos.y - (me.pos.y + 1)) > 1.6) continue;
@@ -1393,18 +1396,25 @@ export class Game {
     return cands[0].t;
   }
 
-  /** Tap on the screen: open/close the door under your finger (anywhere on the door). */
+  /** Tap on the screen: open/close the door under your finger (anywhere on the door), or flip a door lock. */
   tapWorld(sx, sy) {
     const me = this.me;
     if (!this.running || me.dead || me.spec) return;
     const ndc = new THREE.Vector2((sx / window.innerWidth) * 2 - 1, -(sy / window.innerHeight) * 2 + 1);
     this.ray.setFromCamera(ndc, this.camera);
     this.ray.far = 12;
-    const doors = [...this.world.inter.values()].filter((it) => it.kind === 'door');
-    const hits = this.ray.intersectObjects(doors.map((d) => d.pivot), true);
+    const targets = [...this.world.inter.values()].filter((it) => it.kind === 'door' || it.kind === 'lock');
+    const hits = this.ray.intersectObjects(targets.map((d) => d.kind === 'lock' ? d.hit : d.pivot), true);
     if (!hits.length) return;
-    const door = doors.find((d) => { let o = hits[0].object; while (o) { if (o === d.pivot) return true; o = o.parent; } return false; });
+    const door = targets.find((d) => { const root = d.kind === 'lock' ? d.hit : d.pivot; let o = hits[0].object; while (o) { if (o === root) return true; o = o.parent; } return false; });
     if (!door) return;
+    if (door.kind === 'lock') {
+      // the lock is on the inside: you have to be next to it, on its side of the wall
+      const far = Math.hypot(door.pos.x - me.pos.x, door.pos.z - me.pos.z) > 2.2 || Math.abs(door.pos.y - (me.pos.y + 1.05)) > 1.4;
+      if (far || this.world.losBlocked(me.pos.x, me.pos.z, door.pos.x, door.pos.z, 0.95, me.pos.y)) { if (far) this.hud.toast('Get closer to the lock', '', 1000); return; }
+      this.toHost({ a: 'toggle', id: door.id });
+      return;
+    }
     // you have to be near the door (and on the same floor)
     const sg = door.seg;
     const cx = sg ? (sg.ax + sg.bx) / 2 : door.pos.x, cz = sg ? (sg.az + sg.bz) / 2 : door.pos.z;
@@ -1420,9 +1430,10 @@ export class Game {
     const me = this.me, dir = this.camDir(_v2);
     let best = null, bd = 2.2;
     for (const it of this.world.inter.values()) {
-      if (it.kind !== 'door') continue;
+      if (it.kind !== 'door' && it.kind !== 'lock') continue;
       const d = Math.hypot(it.pos.x - me.pos.x, it.pos.z - me.pos.z);
       if (d > bd || Math.abs(it.pos.y - (me.pos.y + 1.15)) > 1.6) continue;
+      if (it.kind === 'lock' && this.world.losBlocked(me.pos.x, me.pos.z, it.pos.x, it.pos.z, 0.95, me.pos.y)) continue;
       const dot = ((it.pos.x - me.pos.x) * dir.x + (it.pos.z - me.pos.z) * dir.z) / (d || 1);
       if (dot < 0.2) continue;
       bd = d; best = it;

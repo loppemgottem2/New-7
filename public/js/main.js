@@ -72,7 +72,7 @@ async function boot() {
   progress(55, 'Furnishing your house...');
   await nextFrame();
   icons = renderItemIcons(96);
-  progress(70, 'Inviting the intruders...');
+  progress(70, 'Moving in next door...');
   await nextFrame();
   hud = new HUD(icons);
   game = new Game({ renderer, scene, camera, world, hud, settings, onExit: (msg) => exitToMenu(msg) });

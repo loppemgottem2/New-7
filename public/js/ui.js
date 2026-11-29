@@ -382,6 +382,15 @@ export class HUD {
     }
   }
 
+  /** Inner-voice subtitle at the bottom of the screen. */
+  subtitle(text, dur = 1800) {
+    const el = $('subtitle');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(this._subT);
+    this._subT = setTimeout(() => el.classList.remove('show'), dur);
+  }
+
   toast(text, cls = '', dur = 2600) {
     const box = $('toasts');
     const t = document.createElement('div');
