@@ -16,7 +16,8 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
 
-const settings = Object.assign({ quality: 'med', sens: 1, volume: 0.7, invert: false, vibrate: true, fps: false, time: 'sunset' }, store.get('hoi_settings', {}));
+const settings = Object.assign({ quality: 'med', sens: 1, volume: 0.7, invert: false, fps: false, time: 'sunset' }, store.get('hoi_settings', {}));
+delete settings.vibrate;
 let look = Object.assign({}, DEFAULT_LOOK, store.get('hoi_look', {}));
 let playerName = store.get('hoi_name', 'Player' + Math.floor(1000 + Math.random() * 9000));
 
@@ -289,7 +290,7 @@ function bindSettings() {
   sens.addEventListener('input', () => { settings.sens = Number(sens.value); upd(); saveSettings(); });
   vol.addEventListener('input', () => { settings.volume = Number(vol.value); setVolume(settings.volume); setVoiceVolume(settings.volume); upd(); saveSettings(); });
   upd();
-  for (const [id, key] of [['set-invert', 'invert'], ['set-vibrate', 'vibrate'], ['set-fps', 'fps']]) {
+  for (const [id, key] of [['set-invert', 'invert'], ['set-fps', 'fps']]) {
     const el = $(id);
     el.checked = !!settings[key];
     el.addEventListener('change', () => { settings[key] = el.checked; saveSettings(); });

@@ -64,7 +64,8 @@ Every house has one intruder: **the Neighbor**, an old to middle-aged man in a b
 - **At home** he walks from room to room, opens and closes doors, flips light switches, keeps the front and back doors
   locked, picks up items and uses them (flashlight in the dark, sodas, first aid kits). If a window is broken and he
   has the hammer from the tool room, he nails boards over it.
-- **Vision**: he only sees what's in front of him (about 115 degrees), never through walls, and not far in the dark
+- **Vision**: he only sees what's in front of him (about 115 degrees), never through walls (but through window glass,
+  unless it's boarded up), and not far in the dark
   unless you have a flashlight on.
 - **Spotted on his property** (the house or the yard): "I FOUND YOU!" He goes to the tool room for the best weapon he
   can find (axe, chainsaw or machete; something else if those are gone), then chases you at your running speed. He

@@ -1023,7 +1023,6 @@ export class Game {
     flashRig(me.rig);
     sfx.hurt();
     this.shake = Math.min(1, this.shake + e.a / 40);
-    if (this.settings.vibrate && navigator.vibrate) { try { navigator.vibrate(Math.min(200, 40 + e.a * 3)); } catch { /* */ } }
     const d = Math.hypot(me.pos.x - e.x, me.pos.z - e.z) || 1;
     me.vx += ((me.pos.x - e.x) / d) * 5; me.vz += ((me.pos.z - e.z) / d) * 5;
     if (me.hp <= 0) {
@@ -1207,7 +1206,6 @@ export class Game {
       sfx.impact(sw.def.mat || 'fist', 0, part);
       if (!this.isHost) flashRig(i.rig);
       this.shake = Math.max(this.shake, 0.18);
-      if (this.settings.vibrate && navigator.vibrate) { try { navigator.vibrate(30); } catch { /* */ } }
     }
     // hard tools (metal or hard wood) break window glass and chop off the frame posts: one part per swing
     if (sw.type && !sw.winHit && BREAKS_WINDOWS.has(sw.def.mat)) {
@@ -1634,7 +1632,6 @@ export class Game {
     const d = Math.hypot(me.pos.x - e.x, me.pos.z - e.z, (me.pos.y + 0.9) - e.y);
     sfx.explode(d);
     this.shake = Math.min(1.2, this.shake + Math.max(0, 1.2 - d / 12));
-    if (this.settings.vibrate && navigator.vibrate && d < 15) { try { navigator.vibrate(200); } catch { /* */ } }
     if (!me.dead && d < R && !w.losBlocked(e.x, e.z, me.pos.x, me.pos.z, 0.6, e.y)) {
       this.applyDamage({ a: Math.round(140 * Math.pow(1 - d / R, 0.7)), x: e.x, z: e.z, s: 'grenade' });
     }

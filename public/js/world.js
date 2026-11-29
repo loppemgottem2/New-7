@@ -1891,12 +1891,27 @@ export class World {
     return g;
   }
   /** Line of sight at height (base + yRel), blocked by walls / closed doors / tall furniture. */
-  losBlocked(x1, z1, x2, z2, yRel = 1.3, base = 0, ignoreX, ignoreZ) {
+  losBlocked(x1, z1, x2, z2, yRel = 1.3, base = 0, ignoreX, ignoreZ, glass = false) {
     const y = base + yRel;
     for (const r of this.rects) {
       if (!r.active || r.h < y || r.y0 > y) continue;
       if (ignoreX !== undefined && pointInRect(ignoreX, ignoreZ, r, 0.05)) continue; // the thing the target sits on
-      if (segRectT(x1, z1, x2, z2, r) >= 0) return true;
+      const t = segRectT(x1, z1, x2, z2, r);
+      if (t < 0) continue;
+      // glass = see-through: a wall is no obstacle where the line passes through a window (unless it's boarded up)
+      if (glass && r.wall && this.throughWindow(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, y)) continue;
+      return true;
+    }
+    return false;
+  }
+  /** Is this point (on a wall) inside a window opening that isn't boarded up? */
+  throughWindow(x, z, y) {
+    for (const win of this.breakWins) {
+      const along = win.axis === 'x' ? x : z, across = win.axis === 'x' ? z : x;
+      if (Math.abs(across - win.c) > 0.3 || along < win.a0 || along > win.a1) continue;
+      if (y < win.base + win.y0 || y > win.base + win.y1) continue;
+      if (win.parts.some((p) => p.kind === 'board' && !p.broken)) return false;
+      return true;
     }
     return false;
   }

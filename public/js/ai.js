@@ -442,7 +442,8 @@ export class Intruder {
     const range = w.isDark(p.x, p.z, p.y || 0) && !p.flashlight ? 7 : 24;
     if (d > range) return false;
     if (d > 1.2 && Math.abs(wrapAngle(Math.atan2(dx, dz) - this.rot)) > FOV / 2) return false;
-    return !w.losBlocked(this.x, this.z, p.x, p.z, 1.3, this.y);
+    // windows don't hide you: he sees through the glass
+    return !w.losBlocked(this.x, this.z, p.x, p.z, 1.3, this.y, undefined, undefined, true);
   }
 
   /** Spotted someone on his property: shout, then go arm himself (or straight for them if he already is). */
