@@ -64,8 +64,8 @@ evening sun coming through the windows.
 
 Every house has exactly one intruder: **the Neighbor**, an old to middle-aged man in a brown sweater and jeans.
 It's his house. He walks from room to room, opens and closes doors and flips light switches at random,
-and keeps the front and back doors locked (now and then he unlocks one). He picks up items one at a time:
-he hits you with weapons, throws grenades at you, and uses healing items on himself. He drops whatever
+and keeps the front and back doors locked (now and then he unlocks one). He picks up items one at a time
+and uses healing items on himself. For now he never attacks you. He drops whatever
 he's holding when he goes down.
 
 ### Locked doors

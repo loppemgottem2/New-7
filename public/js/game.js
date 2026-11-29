@@ -538,18 +538,6 @@ export class Game {
   hostToast(t, c = '', d = 2800, snd) { this.bcast({ e: 'toast', t, c, d, snd }); }
   hostDamagePlayer(pid, amount, x, z, src) { this.sendTo(pid, { e: 'dmg', a: Math.round(amount), x, z, s: src }); }
 
-  /** The neighbor lobs a grenade it picked up at a player. */
-  hostIntruderGrenade(intr, tgt) {
-    const sx = intr.x + Math.sin(intr.rot) * 0.4, sz = intr.z + Math.cos(intr.rot) * 0.4, sy = intr.y + 1.6;
-    const ang = rand(0, Math.PI * 2), spread = rand(0, 1) * (0.5 + (1 - intr.diff) * 1.5);
-    const tx = tgt.x + Math.cos(ang) * spread, tz = tgt.z + Math.sin(ang) * spread;
-    const dx = tx - sx, dz = tz - sz, d = Math.max(1, Math.hypot(dx, dz));
-    const t = clamp(d / 9, 0.5, 1.4);
-    const vy = ((tgt.y || 0) + 0.2 - sy + 0.5 * 14 * t * t) / t;
-    const id = this.newId('g');
-    this.bcast({ e: 'gren', id, x: +sx.toFixed(2), y: +sy.toFixed(2), z: +sz.toFixed(2), vx: +(dx / t).toFixed(2), vy: +vy.toFixed(2), vz: +(dz / t).toFixed(2), owner: intr.id, fuse: 2.4 });
-  }
-
   hostIntruderDown(intr, how, byId) {
     this.clearedTotal++;
     const name = TYPES[intr.type].name;
