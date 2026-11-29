@@ -167,8 +167,11 @@ export function makeItemMesh(type) {
       b.scale.y = 1.2;
       add(g, new THREE.CylinderGeometry(0.018, 0.02, 0.03, 10), metal, 0, 0.11, 0);
       add(g, new THREE.BoxGeometry(0.012, 0.07, 0.008), metal, 0.024, 0.08, 0);
+      // the pin's ring: kept separate so it can disappear when the pin is pulled
       const ring = add(g, new THREE.TorusGeometry(0.014, 0.003, 6, 12), metal, -0.02, 0.12, 0);
       ring.rotation.y = Math.PI / 2;
+      ring.name = 'pinRing';
+      ring.userData.keep = true;
       for (let i = 0; i < 3; i++) {
         const t = add(g, new THREE.TorusGeometry(0.047, 0.004, 4, 16), mat('#3b4720', 0.7), 0, 0.02 + i * 0.025, 0);
         t.rotation.x = Math.PI / 2;
@@ -215,6 +218,19 @@ export function makeGroundItem(type) {
   const b = new THREE.Box3().setFromObject(inner);
   const c = b.getCenter(new THREE.Vector3());
   inner.position.set(-c.x, -b.min.y + 0.005, -c.z);
+  wrap.userData.itemType = type;
+  wrap.userData.height = b.max.y - b.min.y;
+  return wrap;
+}
+
+/** Build a model hanging upright on a wall hook (tool room pegboard), origin at the grip. */
+export function makeHangingItem(type) {
+  const inner = makeItemMesh(type);
+  inner.rotation.y = Math.PI / 2; // blades and heads point along the wall
+  const wrap = new THREE.Group();
+  wrap.add(inner);
+  wrap.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(inner);
   wrap.userData.itemType = type;
   wrap.userData.height = b.max.y - b.min.y;
   return wrap;

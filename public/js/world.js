@@ -218,6 +218,7 @@ export class World {
     this.furniture = [];
     this.itemSpots = [];
     this.outsideItems = [];
+    this.toolSpots = [];
     this.windows = [];
     this.unitBase = 0;
     this.yb = 0;
@@ -616,6 +617,7 @@ export class World {
   clearHouse() {
     this.clearDebris();
     this.breakWins = [];
+    this.toolSpots = [];
     this.roomMeshes = [];
     if (this.hroot) {
       this.scene.remove(this.hroot);
@@ -1279,6 +1281,45 @@ export class World {
     const n = Math.floor(len / 0.22);
     for (let i = 0; i < n; i++) this.box(0.18, 0.25, 0.28, M(cols[i % cols.length], { rough: 0.8 }), -len / 2 + 0.15 + i * 0.22, i % 2 ? 1.39 : 0.59, 0, g);
     this.solid(g);
+  }
+  /**
+   * Tool room: a workbench against the wall with a metal pegboard above it. (x, z) is the middle of the
+   * bench's back edge at the wall; rot turns it so its front faces into the room. Leaves spots for the
+   * tools: three hooks on the board (axe, machete, hammer) and two on the bench top (chainsaw, grenade).
+   */
+  toolBench(x, z, rot, width = 1.8) {
+    const g = this.group(x, z, rot);
+    const top = M('#9b7a52', { map: TEX.wood, rough: 0.75 });
+    const frame = M('#4a4f55', { rough: 0.5, metal: 0.6 });
+    const steel = M('#8f969c', { rough: 0.35, metal: 0.75 });
+    const dark = M('#2c3034', { rough: 0.6, metal: 0.4 });
+    const W = width, D = 0.62, H = 0.9;
+    this.box(W, 0.06, D, top, 0, H - 0.03, D / 2, g); // thick wooden top
+    for (const sx of [-W / 2 + 0.05, W / 2 - 0.05]) for (const sz of [0.06, D - 0.06]) this.box(0.05, H - 0.06, 0.05, frame, sx, (H - 0.06) / 2, sz, g);
+    this.box(W - 0.1, 0.03, D - 0.1, frame, 0, 0.18, D / 2, g); // lower shelf
+    this.box(W - 0.1, 0.06, 0.03, frame, 0, H - 0.1, D - 0.03, g); // front rail
+    this.box(0.08, 0.1, 0.12, dark, -W / 2 + 0.16, H + 0.05, D - 0.12, g); // a vise
+    this.box(0.12, 0.04, 0.04, steel, -W / 2 + 0.16, H + 0.12, D - 0.12, g);
+    // the metal wall: a steel pegboard with grooves and a frame
+    const BH = 1.1, by = H + 0.2 + BH / 2;
+    this.box(W, BH, 0.02, steel, 0, by, 0.012, g);
+    for (let i = 1; i < 6; i++) this.box(W - 0.04, 0.008, 0.006, dark, 0, by - BH / 2 + (BH * i) / 6, 0.024, g);
+    for (const sx of [-W / 2, W / 2]) this.box(0.03, BH + 0.03, 0.03, frame, sx, by, 0.015, g);
+    for (const sy of [by - BH / 2, by + BH / 2]) this.box(W + 0.03, 0.03, 0.03, frame, 0, sy, 0.015, g);
+    this.solid(g, 0.02);
+    const spot = (lx, ly, lz, hang) => {
+      g.updateMatrixWorld(true);
+      const p = new THREE.Vector3(lx, ly, lz).applyMatrix4(g.matrixWorld);
+      this.toolSpots.push({ x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), ry: rot, hang });
+    };
+    // hooks: a small steel peg under each hanging tool
+    for (const lx of [-W / 3, 0, W / 3]) {
+      const peg = this.mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 6), steel, lx, H + 0.32, 0.05, g);
+      peg.rotation.x = Math.PI / 2;
+      spot(lx, H + 0.26, 0.07, 1);
+    }
+    spot(-W / 4, H + 0.005, D / 2, 0);
+    spot(W / 4 + 0.1, H + 0.005, D / 2 + 0.05, 0);
   }
   washer(x, z, rot) {
     const g = this.group(x, z, rot);
@@ -2156,12 +2197,11 @@ const MEDIUM = {
     w.vanity('vanity', 2.55, -17.33, P, 0.8);
     w.mirror(2.55, -17.075, P);
     w.box(0.4, 0.6, 0.04, M('#4a8fbf', { rough: 1 }), 4.0, 1.25, -17.12).castShadow = false;
-    // storage
+    // tool room
     w.shelves(7.74, -19.4, -P / 2, 1.8);
     w.washer(5.42, -17.42, P);
-    w.throwable('box', 5.55, -18.9, 0.2);
-    w.throwable('box', 5.6, -19.75, -0.3);
-    w.throwable('box', 7.25, -20.1, 0.1);
+    w.throwable('box', 5.55, -18.75, 0.2);
+    w.toolBench(6.1, -20.42, 0, 1.75);
     // kids bedroom
     w.bed(4.0, -21.07, P / 2, 1.0, 2.0, '#d46a6a', '#f1e7d0');
     w.desk(6.9, -23.62, 0);
@@ -2255,10 +2295,10 @@ const SMALL = {
     w.toilet(2.95, -17.6, -P / 2);
     w.tub(1.6, -18.525, 0, 1.6);
     w.stain(1.5, -17.3, 0.2);
-    // closet
+    // tool room
     w.shelves(5.24, -17.6, -P / 2, 1.6);
     w.throwable('box', 3.7, -17.0, 0.2);
-    w.trashBag(4.4, -18.5, 0.8);
+    w.toolBench(4.18, -18.92, 0, 1.5);
     // laundry
     w.washer(4.95, -20.6, 0);
     w.washer(4.3, -20.6, 0);
@@ -2432,6 +2472,7 @@ const LARGE = {
         w.vanity('vanity2', 3.4, -19.315, P, 0.8);
         w.mirror(3.4, -19.075, P);
         w.shelves(8.74, -22.5, -P / 2, 3.0);
+        w.toolBench(7.15, -25.92, 0, 1.8);
         w.throwable('box', 6.6, -24.6, 0.2);
         w.throwable('box', 7.4, -25.4, -0.3);
         const S = (x, y, z, r) => w.spot2(x, y, z, r);

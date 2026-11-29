@@ -70,10 +70,14 @@ Every house has one intruder: **the Neighbor**, an old to middle-aged man in a b
 - **Vision**: he only sees what's in front of him (about 115 degrees), never through walls (but through window glass,
   unless it's boarded up), and not far in the dark
   unless you have a flashlight on.
-- **Spotted on his property** (the house or the yard): "I FOUND YOU!" He goes to the tool room for the best weapon he
-  can find (axe, chainsaw or machete; something else if those are gone), then chases you at your running speed. He
-  unlocks doors and follows you out of the house. Lose him and he runs to the last place he saw you, then on in the
-  direction you were heading, and looks around.
+- **Spotted on his property** (the house or the yard): "I FOUND YOU!" He goes for a weapon: a random pick that favors
+  the strong and the close (usually the tool room), but it can be the grenade, the hammer, a yard tool or even the
+  flashlight, which he swings like a club. He grabs a better weapon if he runs past one mid-chase. Then he chases you
+  at your running speed, unlocks doors and follows you out of the house. He throws a grenade from a distance. Lose him
+  and he runs to the last place he saw you, then on in the direction you were heading, and looks around.
+- **Windows**: if a window is a much quicker way to you, he climbs through a broken one, or smashes his way through
+  with any tool that breaks windows (boards need the hammer, axe, chainsaw or machete).
+- **Aim**: his swings aim up or down at you, the same way yours follow where you look.
 - **Gives up** when you're far enough off his property, he's run far enough, or he's lost you: "GOOD JOB!" or
   "NEXT TIME!", then goes home and back to normal. Knock you out and it's "BYE BYE NOW!".
 - **Blocks**: hit him from the front and he sometimes throws his arm up and takes only a third of the damage.
@@ -96,13 +100,14 @@ hard as you do with the same weapon.
 
 ### The tool room
 
-Every house has a Tool Room with an **axe**, a **chainsaw**, a **machete** and a **hammer**.
+Every house has a Tool Room with a workbench against a steel pegboard wall: the **axe**, **machete** and **hammer**
+hang on the pegboard, the **chainsaw** and a **grenade** lie on the bench.
 
 ### Breaking in through a window
 
 Every window has four glass panes and four frame posts. Swing a hard tool at them (metal or hard wood:
 bat, shovel, golf club, rake, frying pan, kitchen knife; not your fists or the broom). One swing smashes
-a pane; a post takes two hits to chop off. Each piece breaks into a few big chunks that fall and land on
+a pane or chops off a post. Each piece breaks into a few big chunks that fall and land on
 the floor. Once there's a gap big enough to fit through (at least about 0.55 m wide and 0.75 m tall, from
 the sill up, for example two panes on one side plus the post between them), walk up to it, face it and
 press Jump to climb through. Higher windows work too if the sill is within jumping reach, like an upstairs

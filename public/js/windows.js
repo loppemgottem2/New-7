@@ -42,7 +42,7 @@ export function buildBreakableWindow(world, axis, c, o, glassMat, postMat) {
   for (const [along, y, w, h, dir] of posts) {
     const m = at(along, y, w, h, 0.04, postMat);
     m.castShadow = false;
-    parts.push({ kind: 'post', mesh: m, len: dir === 'v' ? h : w, dir, th: 0.04, dp: 0.04, hp: 2, broken: false });
+    parts.push({ kind: 'post', mesh: m, len: dir === 'v' ? h : w, dir, th: 0.04, dp: 0.04, hp: 1, broken: false });
   }
   // which side is inside the house (the Neighbor boards windows up from in there)
   const probe = (s) => (axis === 'x' ? world.isInside(mid, c + s * 0.4) : world.isInside(c + s * 0.4, mid));
@@ -116,7 +116,7 @@ export const windowMethods = {
     const p = this.breakWins[wi]?.parts[pi];
     if (!p || !p.broken) return null;
     p.broken = false;
-    p.hp = p.kind === 'board' ? 3 : p.kind === 'post' ? 2 : 1;
+    p.hp = p.kind === 'board' ? 3 : 1;
     p.mesh.visible = true;
     p.box = null;
     return p.kind;

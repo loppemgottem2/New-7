@@ -11,6 +11,7 @@ import { makeItemMesh, ITEMS } from './items.js';
 import { angDamp, damp, pick, rand, clamp, wrapAngle } from './util.js';
 import { capsuleHitsRig, startRagdoll, updateRagdoll, stopRagdoll } from './physics.js';
 import { FIST } from './items.js';
+import { BREAKS_WINDOWS, BREAKS_BOARDS } from './windows.js';
 
 export const TYPES = {
   neighbor: { name: 'The Neighbor' },
@@ -25,6 +26,10 @@ const PROP = { x0: -16.3, x1: 16.3, z0: -32.3, z1: -3.4 };
 const onProperty = (p) => p.x > PROP.x0 && p.x < PROP.x1 && p.z > PROP.z0 && p.z < PROP.z1;
 const offProperty = (p) => Math.hypot(Math.max(PROP.x0 - p.x, 0, p.x - PROP.x1), Math.max(PROP.z0 - p.z, 0, p.z - PROP.z1));
 // everything he ever says
+// a flashlight swung like a club (only he does this)
+const FLASH_HIT = { name: 'Flashlight', kind: 'melee', dmg: 18, cd: 0.55, hit: { from: 0.0, len: 0.24, r: 0.05 }, mat: 'metal' };
+/** How much he wants an item as a weapon. */
+const weaponScore = (type) => { const d = ITEMS[type]; if (!d) return 0; if (d.kind === 'melee') return d.dmg; if (d.kind === 'throw') return 75; if (d.kind === 'light') return 18; return 0; };
 const SAY = { spot: 'I FOUND YOU!', got: 'BYE BYE NOW!', giveUp: ['GOOD JOB!', 'NEXT TIME!'] };
 
 export class Intruder {
@@ -120,6 +125,16 @@ export class Intruder {
     if (!this.path || (goalMoved && this.repathT <= 0) || this.repathT < -4) {
       this.path = nav.findPath(this.x, this.z, gx, gz);
       this.pi = 0;
+      // skip waypoints he's already at or past, so a re-plan never makes him turn back for a moment
+      if (this.path) {
+        while (this.pi < this.path.length - 1) {
+          const a = this.path[this.pi], b = this.path[this.pi + 1];
+          const close = Math.hypot(a.x - this.x, a.z - this.z) < 0.5;
+          const behind = (a.x - this.x) * (b.x - a.x) + (a.z - this.z) * (b.z - a.z) < 0 && nav.lineFree(this.x, this.z, b.x, b.z);
+          if (!close && !behind) break;
+          this.pi++;
+        }
+      }
       this.goal = { x: gx, z: gz };
       this.repathT = repathEvery;
     }
@@ -201,7 +216,7 @@ export class Intruder {
 
   /** Somebody hit him: he knows where they are now. */
   aggro(fromId) {
-    if (!fromId || this.state === 'chase' || this.state === 'arm') return;
+    if (!fromId || this.state === 'chase' || this.state === 'arm' || this.state === 'window') return;
     const p = this.game.aiPlayers().find((pp) => pp.id === fromId);
     if (p) this.alert(p);
   }
@@ -224,6 +239,7 @@ export class Intruder {
       this.physics(dt);
       return;
     }
+    this.pitch = (this.pitch || 0) * Math.exp(-1.2 * dt);
     this.cd -= dt; this.timer += dt; this.thinkT -= dt; this.lastSeenT += dt; this.hitT += dt; this.blockCd -= dt;
     if (this.downT > 0) {
       // knocked over / staggered: physics has the body, the brain waits
@@ -232,6 +248,7 @@ export class Intruder {
       this.kx = this.kz = 0;
       return;
     }
+    if (this.climb) { this.updateClimb(dt); return; }
     this.think(dt);
     this.physics(dt);
     this.openDoors();
@@ -305,7 +322,7 @@ export class Intruder {
     this.fiddleT -= dt;
     if (this.fiddleT > 0) return;
     this.fiddleT = rand(10, 24) / (0.6 + this.diff * 0.6);
-    if (this.state === 'chase' || this.state === 'arm' || this.state === 'search' || Math.random() > 0.45 + this.diff * 0.3) return;
+    if (this.state === 'chase' || this.state === 'arm' || this.state === 'search' || this.state === 'window' || Math.random() > 0.45 + this.diff * 0.3) return;
     let best = null, bd = 1.6;
     for (const it of this.game.world.inter.values()) {
       if (it.kind !== 'switch' && it.kind !== 'door' && it.kind !== 'lock') continue;
@@ -425,28 +442,50 @@ export class Intruder {
 
   /** Spotted someone on his property: shout, then go arm himself (or straight for them if he already is). */
   alert(p) {
-    if (this.state !== 'chase' && this.state !== 'arm' && this.state !== 'search') this.say(SAY.spot);
+    if (this.state !== 'chase' && this.state !== 'arm' && this.state !== 'search' && this.state !== 'window') this.say(SAY.spot);
     this.target = p.id; this.lastSeenT = 0; this.lastKnown = { x: p.x, z: p.z, y: p.y || 0 };
     this.lastVel = { x: p.vx || 0, z: p.vz || 0 };
     this.chaseDist = 0; this.predicted = null; this.path = null; this.lockGoal = null; this.boardGoal = null;
     this.game.hostFx('alert', this.x, this.z);
-    const held = this.heldItem ? ITEMS[this.heldItem] : null;
-    if (held && held.kind === 'melee' && held.dmg >= 60) { this.state = 'chase'; return; }
+    if (weaponScore(this.heldItem) >= 45) { this.state = 'chase'; return; }
     this.armGoal = this.pickWeapon();
     this.armT = 0;
     this.state = this.armGoal ? 'arm' : 'chase';
   }
 
-  /** The best weapon he can find, from the tool room first: a random pick among the strongest there. */
-  pickWeapon() {
+  /**
+   * A weapon to go and get: anything on his property that can hurt (tools, the grenade, even the flashlight),
+   * picked at random but favoring the stronger and the closer ones (so usually something from the tool room).
+   */
+  pickWeapon(minScore = 0) {
     const g = this.game, w = g.world;
-    const melee = [...g.items.values()].filter((it) => ITEMS[it.type]?.kind === 'melee' && !(it.container && !w.isContainerOpen(it.container)) && w.roomAt(it.x, it.z, it.y));
-    const tool = melee.filter((it) => w.roomAt(it.x, it.z, it.y)?.id === 'storage' && ITEMS[it.type].dmg >= 60);
-    const pool = tool.length ? tool : melee.filter((it) => ITEMS[it.type].dmg >= 30);
+    const pool = [...g.items.values()].filter((it) => weaponScore(it.type) > minScore && !(it.container && !w.isContainerOpen(it.container)) && onProperty(it));
     if (!pool.length) return null;
-    const best = Math.max(...pool.map((it) => ITEMS[it.type].dmg));
-    const top = pool.filter((it) => ITEMS[it.type].dmg >= best - 30);
-    return top[Math.floor(Math.random() * top.length)].id;
+    const wt = pool.map((it) => (weaponScore(it.type) ** 2) / (1 + Math.hypot(it.x - this.x, it.z - this.z) * 0.12 + Math.abs(it.y - this.y) * 0.3));
+    let t = Math.random() * wt.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < pool.length; i++) { t -= wt[i]; if (t <= 0) return pool[i].id; }
+    return pool[pool.length - 1].id;
+  }
+
+  /** Mid-chase: something clearly better lying close by, in sight? Go grab it, then carry on. */
+  spotBetterWeapon() {
+    const g = this.game, w = g.world, mine = weaponScore(this.heldItem);
+    let best = null, bs = mine + 15;
+    for (const it of g.items.values()) {
+      const sc = weaponScore(it.type);
+      if (sc < bs || (it.container && !w.isContainerOpen(it.container)) || Math.abs(it.y - this.y) > 1.2) continue;
+      if (Math.hypot(it.x - this.x, it.z - this.z) > 6 || w.losBlocked(this.x, this.z, it.x, it.z, 0.9, this.y)) continue;
+      best = it; bs = sc;
+    }
+    return best;
+  }
+
+  /** What he hits with: the held tool, a flashlight as a club, or his fist. */
+  weaponDef() {
+    const d = this.heldItem ? ITEMS[this.heldItem] : null;
+    if (d && d.kind === 'melee') return d;
+    if (d && d.kind === 'light') return FLASH_HIT;
+    return FIST;
   }
 
   /** Track the target: true if he can see them (and updates where they were and where they were heading). */
@@ -463,7 +502,18 @@ export class Intruder {
   runTo(gx, gz, gy, speed, dt, arrive = 0.6) {
     const w = this.game.world;
     const inGrid = (x, z) => x > PROP.x0 && x < PROP.x1 && z > PROP.z0 && z < PROP.z1;
-    if (inGrid(gx, gz)) return this.navTo(gx, gz, speed, dt, 0.5, arrive, w.levelOf(gy ?? this.y));
+    if (inGrid(gx, gz)) {
+      const lv = w.levelOf(gy ?? this.y);
+      const nav = w.navs[lv] || w.nav;
+      // same floor and a clear straight line: run right at it (no path to follow, nothing to stutter on)
+      if (!this.stairMode && lv === w.levelOf(this.y) && nav.lineFree(this.x, this.z, gx, gz)) {
+        this.path = null;
+        if (Math.hypot(gx - this.x, gz - this.z) < arrive) { this.stop(); return true; }
+        this.steer(gx, gz, speed, dt);
+        return false;
+      }
+      return this.navTo(gx, gz, speed, dt, 0.5, arrive, lv);
+    }
     // off his property: head for the nearest edge through the grid, then straight at it
     const cx = clamp(gx, PROP.x0 + 0.4, PROP.x1 - 0.4), cz = clamp(gz, PROP.z0 + 0.4, PROP.z1 - 0.4);
     if (inGrid(this.x, this.z) && Math.hypot(cx - this.x, cz - this.z) > 1.0) { this.navTo(cx, cz, speed, dt, 0.5, 0.5, 0); return false; }
@@ -481,15 +531,22 @@ export class Intruder {
 
   /** Swing whatever he's holding (or his fist) at the target. */
   strikeAt(tgt, dt) {
-    const held = this.heldItem ? ITEMS[this.heldItem] : null;
-    const wpn = held && held.kind === 'melee' ? held : FIST;
+    const wpn = this.weaponDef();
     this.stop();
     this.face(tgt.x, tgt.z, dt, 16);
+    this.aimAt(tgt);
     if (this.cd > 0) return;
     const action = wpn === FIST ? 'punch' : 'swing';
     this.act(action);
     this.cd = (wpn.cd || 0.5) + 0.35 + (1 - this.diff) * 0.4;
     this.strike = { action, dmg: Math.round(wpn.dmg * (0.85 + this.diff * 0.15)), hit: wpn.hit || null, mat: wpn.mat || 'fist', done: new Set() };
+  }
+
+  /** Same aiming as the player: the swing goes up or down to where the target's body is. */
+  aimAt(tgt) {
+    const d = Math.max(0.3, Math.hypot(tgt.x - this.x, tgt.z - this.z));
+    // same sign as the player's camera pitch: positive = aiming down
+    this.pitch = clamp(Math.atan2(this.y + 1.45 - ((tgt.y || 0) + 1.25), d), -0.9, 0.9);
   }
 
   /** Host: his swing has to actually touch one of your limbs. */
@@ -515,6 +572,60 @@ export class Intruder {
     }
   }
 
+  /**
+   * A window worth going through: between him and the goal, close to him, and a lot shorter than walking
+   * round (or there's no way round). He needs a gap already, or a tool that can make one.
+   */
+  windowShortcut(goal) {
+    const w = this.game.world;
+    if (!goal) return null;
+    const tool = this.heldItem, def = tool ? ITEMS[tool] : null;
+    const canBreak = !!def && BREAKS_WINDOWS.has(def.mat);
+    let best = null, bestV = Infinity;
+    w.breakWins.forEach((win, i) => {
+      if (this.skipWin && this.skipWin.i === i) return;
+      if (Math.abs(this.y - win.base) > 0.6 || Math.abs((goal.y || 0) - win.base) > 1.2) return;
+      const mid = (win.a0 + win.a1) / 2;
+      const wx = win.axis === 'x' ? mid : win.c, wz = win.axis === 'x' ? win.c : mid;
+      const sMe = (win.axis === 'x' ? this.z : this.x) - win.c, sGoal = (win.axis === 'x' ? goal.z : goal.x) - win.c;
+      if (sMe * sGoal >= 0 || Math.abs(sMe) > 7) return;
+      const gaps = w.windowGaps(win).length > 0;
+      const boarded = win.parts.some((p) => p.kind === 'board' && !p.broken);
+      if (!gaps && (!canBreak || (boarded && !BREAKS_BOARDS.has(tool)))) return;
+      const v = Math.hypot(wx - this.x, wz - this.z) + Math.hypot(goal.x - wx, goal.z - wz) + (gaps ? 0 : 3);
+      if (v < bestV) { bestV = v; best = i; }
+    });
+    if (best === null) return null;
+    // how far is it the normal way?
+    const nav = w.navs[w.levelOf(this.y)] || w.nav;
+    const path = nav.findPath(this.x, this.z, goal.x, goal.z);
+    let L = Infinity;
+    if (path && path.length) {
+      L = Math.hypot(path[0].x - this.x, path[0].z - this.z);
+      for (let k = 1; k < path.length; k++) L += Math.hypot(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z);
+    }
+    return L > bestV * 1.6 + 3 ? best : null;
+  }
+
+  /** Climbing through a window: up onto the sill, through, and down (like the player). */
+  updateClimb(dt) {
+    const c = this.climb;
+    c.t = Math.min(1, c.t + dt / 1.1);
+    const t = c.t, ease = (x) => x * x * (3 - 2 * x);
+    if (t < 0.5) {
+      const k = ease(t / 0.5);
+      this.x = c.from.x + (c.mid.x - c.from.x) * k; this.z = c.from.z + (c.mid.z - c.from.z) * k;
+      this.y = c.from.y + (c.sill + 0.05 - c.from.y) * Math.sin(k * Math.PI / 2);
+    } else {
+      const k = ease((t - 0.5) / 0.5);
+      this.x = c.mid.x + (c.to.x - c.mid.x) * k; this.z = c.mid.z + (c.to.z - c.mid.z) * k;
+      this.y = c.sill + 0.05 + (c.to.y - c.sill - 0.05) * k * k;
+    }
+    this.moveSpeed = 2; this.animSpeed = 1.5;
+    this.rot = angDamp(this.rot, Math.atan2(c.to.x - c.from.x, c.to.z - c.from.z), 10, dt);
+    if (t >= 1) { this.climb = null; this.vy = 0; this.path = null; this.stuckT = 0; this.lastPos = { x: this.x, z: this.z }; }
+  }
+
   /** Boarding up: a broken window that isn't boarded yet (only if he has the hammer). */
   pickBoardWindow() {
     const w = this.game.world;
@@ -528,7 +639,7 @@ export class Intruder {
     const g = this.game, w = g.world;
     this.useItem(dt);
     // always looking: anyone on his property, in front of him, in sight
-    if (this.state !== 'chase' && this.state !== 'arm' && this.thinkT <= 0) {
+    if (this.state !== 'chase' && this.state !== 'arm' && this.state !== 'window' && this.thinkT <= 0) {
       this.thinkT = 0.25;
       const seen = g.aiPlayers().find((p) => onProperty(p) && this.sees(p));
       if (seen) { this.alert(seen); return; }
@@ -608,14 +719,48 @@ export class Intruder {
         if (this.armT > 10) { this.state = 'chase'; this.path = null; break; }
         let it = g.items.get(this.armGoal);
         if (!it) { this.armGoal = this.pickWeapon(); it = g.items.get(this.armGoal); if (!it) { this.state = 'chase'; break; } }
-        if (Math.hypot(it.x - this.x, it.z - this.z) < 0.8 && Math.abs(it.y - this.y) < 1.2) {
+        if (Math.hypot(it.x - this.x, it.z - this.z) < 0.8 && Math.abs(it.y - this.y) < 1.4) {
           this.stop();
           if (this.heldItem) this.dropItem();
           this.act('lift');
           g.bcast({ e: 'idel', id: it.id });
           this.heldItem = it.type;
           this.state = 'chase'; this.path = null; this.cd = 0.3;
-        } else this.navTo(it.x, it.z, RUN, dt, 0.6, 0.5, w.levelOf(it.y));
+        } else this.runTo(it.x, it.z, it.y, RUN, dt, 0.5);
+        break;
+      }
+      case 'window': {
+        // through a window: break it if he has to (and can), then climb through
+        const win = w.breakWins[this.winGoal];
+        const tgt = this.targetPlayer();
+        this.track(tgt);
+        this.winT = (this.winT || 0) + dt;
+        if (!win || !tgt || this.winT > 14) { this.skipWin = { i: this.winGoal, t: 12 }; this.state = 'chase'; this.path = null; break; }
+        const mid = (win.a0 + win.a1) / 2, side = Math.sign((win.axis === 'x' ? this.z : this.x) - win.c) || 1;
+        const gap = w.windowGaps(win)[0];
+        const along = gap ? (gap.a0 + gap.a1) / 2 : mid;
+        const sx = win.axis === 'x' ? along : win.c + side * 0.75, sz = win.axis === 'x' ? win.c + side * 0.75 : along;
+        if (!this.navTo(sx, sz, RUN, dt, 0.6, 0.35, w.levelOf(win.base + 0.1))) break;
+        this.stop();
+        const fx = win.axis === 'x' ? along : win.c, fz = win.axis === 'x' ? win.c : along;
+        this.face(fx, fz, dt, 14);
+        if (gap) {
+          // over the sill and down the other side
+          const tc = win.c - side * 0.7;
+          const tx = win.axis === 'x' ? along : tc, tz = win.axis === 'x' ? tc : along;
+          this.climb = { t: 0, from: { x: this.x, y: this.y, z: this.z }, mid: { x: fx, z: fz }, sill: win.base + win.y0, to: { x: tx, z: tz, y: w.groundAt(tx, tz, 0.3, win.base + win.y0 - 0.3) } };
+          this.state = 'chase'; this.path = null;
+          break;
+        }
+        // smash a way through: boards first (if his tool can), then one side's glass and post
+        if (this.cd > 0) break;
+        const tool = this.heldItem, def = tool ? ITEMS[tool] : null;
+        const order = [8, 9, 10, 0, 1, 6, 2, 3, 7, 4, 5];
+        const pi = order.find((i) => win.parts[i] && !win.parts[i].broken && (win.parts[i].kind !== 'board' || BREAKS_BOARDS.has(tool)));
+        if (pi === undefined || !def || !BREAKS_WINDOWS.has(def.mat)) { this.skipWin = { i: this.winGoal, t: 12 }; this.state = 'chase'; break; }
+        this.act('swing');
+        this.cd = (def.cd || 0.6) + 0.25;
+        g.hostHitWindow(this.winGoal, pi, tool, -side * (win.axis === 'z' ? 1 : 0), -side * (win.axis === 'x' ? 1 : 0), this.id);
         break;
       }
       case 'chase': {
@@ -626,8 +771,26 @@ export class Intruder {
         // he gives up once you're far enough off his property, or he's run far enough
         if (offProperty(tgt) > 14 || this.chaseDist > 110 || this.lastSeenT > 14) { this.giveUp(); break; }
         const d = Math.hypot(tgt.x - this.x, tgt.z - this.z);
+        // grab a better weapon he runs past, then carry on
+        this.grabT = (this.grabT || 0) - dt;
+        if (this.grabT <= 0) {
+          this.grabT = 1;
+          const better = this.spotBetterWeapon();
+          if (better) { this.armGoal = better.id; this.armT = 0; this.state = 'arm'; this.path = null; break; }
+          // a window between him and you that's much quicker than the way round
+          const wi = this.windowShortcut(vis ? tgt : this.lastKnown);
+          if (wi !== null) { this.winGoal = wi; this.winT = 0; this.state = 'window'; this.path = null; break; }
+        }
+        if (this.skipWin) { this.skipWin.t -= dt; if (this.skipWin.t <= 0) this.skipWin = null; }
         const held = this.heldItem ? ITEMS[this.heldItem] : null;
-        const range = held && held.kind === 'melee' && held.hit ? Math.min(1.6, 0.75 + held.hit.len * 0.75) : 0.95;
+        if (held && held.kind === 'throw' && vis && d > 3 && d < 13 && Math.abs((tgt.y || 0) - this.y) < 2) {
+          // a grenade: throw it from a distance
+          this.stop(); this.face(tgt.x, tgt.z, dt, 16);
+          if (this.cd <= 0) { this.act('grenade'); this.cd = 1.5; this.heldItem = null; g.hostIntruderGrenade(this, tgt); }
+          break;
+        }
+        const wpn = this.weaponDef();
+        const range = wpn.hit ? Math.min(1.6, 0.75 + wpn.hit.len * 0.75) : 0.95;
         if (vis && d < range && Math.abs((tgt.y || 0) - this.y) < 1) { this.strikeAt(tgt, dt); break; }
         let goal = vis ? { x: tgt.x, z: tgt.z, y: tgt.y || 0 } : this.predicted || this.lastKnown;
         if (this.runTo(goal.x, goal.z, goal.y, RUN, dt, vis ? range * 0.7 : 0.6) && !vis) {
@@ -688,7 +851,7 @@ export class Intruder {
     if (this.dead) flags |= 8;
     if (this.lit) flags |= 2;
     return [this.id, Math.max(0, TYPE_CODES.indexOf(this.type)), +this.x.toFixed(2), +this.z.toFixed(2), +this.y.toFixed(2), +this.rot.toFixed(2),
-      Math.round(this.hp), flags, this.actionSeq, ACTIONS.indexOf(this.actionName), +this.animSpeed.toFixed(1), this.heldItem || ''];
+      Math.round(this.hp), flags, this.actionSeq, ACTIONS.indexOf(this.actionName), +this.animSpeed.toFixed(1), this.heldItem || '', +(this.pitch || 0).toFixed(2)];
   }
   applySnap(s, first = false) {
     this.tx = s[2]; this.tz = s[3]; this.ty = s[4]; this.trot = s[5];
@@ -701,6 +864,7 @@ export class Intruder {
     this.netSpeed = s[10];
     if (this.dead && !(this.rig.rag && this.rig.rag.active) && !this.ragDone) { this.ragDone = true; this.startRag(0, 0.5, 0, -1, 'torso'); }
     this.heldItem = s[11] || null;
+    this.pitch = +s[12] || 0;
     if (s[8] !== this.actionSeq) {
       this.actionSeq = s[8];
       const a = ACTIONS[s[9]];
@@ -751,6 +915,7 @@ export class Intruder {
     a.speed = this.dead ? 0 : this.animSpeed;
     a.crouch = damp(a.crouch, 0, 6, dt);
     a.dead = this.dead ? 1 : 0;
+    a.pitch = damp(a.pitch || 0, this.pitch || 0, 10, dt);
     const want = this.dead ? null : this.heldItem;
     if (r.heldType !== want) setHeld(r, want, makeItemMesh);
     a.hold = !!want;

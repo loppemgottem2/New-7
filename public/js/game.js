@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PLAYER_SPAWN, HOUSE, HOUSE_KINDS, furnShape, snapQuarter } from './world.js';
 import { buildHumanoid, animateRig, startAction, setHeld, setFirstPerson, disposeRig, flashRig, DEFAULT_LOOK } from './character.js';
-import { ITEMS, FIST, isWeapon, makeItemMesh, makeGroundItem } from './items.js';
+import { ITEMS, FIST, isWeapon, makeItemMesh, makeGroundItem, makeHangingItem } from './items.js';
 import { Intruder, TYPES, TYPE_CODES } from './ai.js';
 import { HOTBAR, BAG } from './ui.js';
 import { sfx, setAmbience } from './audio.js';
@@ -217,7 +217,7 @@ export class Game {
   }
 
   sendFull(pid) {
-    const items = [...this.items.values()].map((i) => ({ id: i.id, type: i.type, count: i.count, x: i.x, y: i.y, z: i.z, ry: i.ry, container: i.container, spot: i.spot, lit: i.lit }));
+    const items = [...this.items.values()].map((i) => ({ id: i.id, type: i.type, count: i.count, x: i.x, y: i.y, z: i.z, ry: i.ry, container: i.container, spot: i.spot, lit: i.lit, hang: i.hang }));
     this.net.relay(pid, {
       e: 'full', house: this.world.houseSpec, wv: this.wave, ph: this.phase, pt: this.phaseT, cl: this.clearedTotal,
       items, inter: this.world.interStates(), F: this.world.furniture.map((f, i) => this.furnSnap(f, i)),
@@ -364,6 +364,7 @@ export class Game {
         else if (e.k === 'hit') sfx.impact('fist', d);
         else if (e.k === 'crash') sfx.crash(d);
         else if (e.k === 'alert') sfx.alert(d);
+        else if (e.k === 'clear') sfx.clear();
         break;
       }
       default: break;
@@ -531,7 +532,7 @@ export class Game {
   newId(prefix) { this.seq++; return `${prefix}${this.myId}_${this.seq}`; }
 
   hostSpawnItem(type, x, y, z, opts = {}) {
-    const it = { id: this.newId('i'), type, count: opts.count || 1, x: +x.toFixed(3), y: +y.toFixed(3), z: +z.toFixed(3), ry: +(opts.ry ?? rand(0, 6.28)).toFixed(2), container: opts.container || null, spot: opts.spot ?? -1, lit: opts.lit ? 1 : 0 };
+    const it = { id: this.newId('i'), type, count: opts.count || 1, x: +x.toFixed(3), y: +y.toFixed(3), z: +z.toFixed(3), ry: +(opts.ry ?? rand(0, 6.28)).toFixed(2), container: opts.container || null, spot: opts.spot ?? -1, lit: opts.lit ? 1 : 0, hang: opts.hang ? 1 : 0 };
     this.bcast({ e: 'iadd', it });
     return it.id;
   }
@@ -553,6 +554,29 @@ export class Game {
   hostSay(id, text) { this.bcast({ e: 'say', id, t: text }); }
   hostFx(k, x, z) { this.bcast({ e: 'fx', k, x: +x.toFixed(1), z: +z.toFixed(1) }); }
   hostToast(t, c = '', d = 2800, snd) { this.bcast({ e: 'toast', t, c, d, snd }); }
+  /** Host: a blow on one window part (from a player or the Neighbor); breaks it once its hits run out. */
+  hostHitWindow(wi, pi, type, dx, dz, from) {
+    const win = this.world.breakWins[wi], part = win && win.parts[pi];
+    if (!part || part.broken) return false;
+    if (part.kind === 'board' && !BREAKS_BOARDS.has(type)) return false;
+    part.hp--;
+    if (part.hp <= 0) this.bcast({ e: 'wbrk', w: wi, p: pi, dx: clamp(dx, -1, 1), dz: clamp(dz, -1, 1) });
+    else this.bcast({ e: 'whitfx', w: wi, p: pi, from });
+    return true;
+  }
+
+  /** The Neighbor lobs a grenade he's holding at a player. */
+  hostIntruderGrenade(intr, tgt) {
+    const sx = intr.x + Math.sin(intr.rot) * 0.4, sz = intr.z + Math.cos(intr.rot) * 0.4, sy = intr.y + 1.6;
+    const ang = rand(0, Math.PI * 2), spread = rand(0, 1) * (0.4 + (1 - intr.diff) * 1.2);
+    const tx = tgt.x + (tgt.vx || 0) * 0.5 + Math.cos(ang) * spread, tz = tgt.z + (tgt.vz || 0) * 0.5 + Math.sin(ang) * spread;
+    const dx = tx - sx, dz = tz - sz, d = Math.max(1, Math.hypot(dx, dz));
+    const t = clamp(d / 9, 0.5, 1.4);
+    const vy = ((tgt.y || 0) + 0.2 - sy + 0.5 * 14 * t * t) / t;
+    const id = this.newId('g');
+    this.bcast({ e: 'gren', id, x: +sx.toFixed(2), y: +sy.toFixed(2), z: +sz.toFixed(2), vx: +(dx / t).toFixed(2), vy: +vy.toFixed(2), vz: +(dz / t).toFixed(2), owner: intr.id, fuse: 2.4 });
+  }
+
   hostDamagePlayer(pid, amount, x, z, src) { this.sendTo(pid, { e: 'dmg', a: Math.round(amount), x, z, s: src }); }
 
   hostIntruderDown(intr, how, byId) {
@@ -596,15 +620,7 @@ export class Game {
         if (this.online) this.bcast({ e: 'fx', k: 'imp_' + (m.mat || 'fist'), x: +i.x.toFixed(1), z: +i.z.toFixed(1), from });
         break;
       }
-      case 'whit': {
-        const win = w.breakWins[m.w | 0], part = win && win.parts[m.p | 0];
-        if (!part || part.broken) return;
-        if (part.kind === 'board' && !BREAKS_BOARDS.has(m.t)) return;
-        part.hp--;
-        if (part.hp <= 0) this.bcast({ e: 'wbrk', w: m.w | 0, p: m.p | 0, dx: clamp(+m.dx || 0, -1, 1), dz: clamp(+m.dz || 0, -1, 1) });
-        else this.bcast({ e: 'whitfx', w: m.w | 0, p: m.p | 0, from });
-        break;
-      }
+      case 'whit': this.hostHitWindow(m.w | 0, m.p | 0, m.t, +m.dx || 0, +m.dz || 0, from); break;
       case 'push': {
         const f = this.world.furniture[m.i | 0];
         if (f) this.hostPushFurniture(f, clamp(+m.dx || 0, -0.4, 0.4), clamp(+m.dz || 0, -0.4, 0.4));
@@ -636,7 +652,7 @@ export class Game {
       if (alive === 0) {
         this.phase = 'won';
         this.phaseT = 10;
-        this.hostToast('House cleared! You got your home back.', 'big', 3500, 'clear');
+        this.bcast({ e: 'fx', k: 'clear', x: 0, z: 0 });
       } else if (players.length > 1 && players.every((p) => p.dead)) {
         this.phase = 'lost';
         this.phaseT = 8;
@@ -677,15 +693,11 @@ export class Game {
     const diff = Math.pow(Math.random(), 1.6);
     const { room, p } = this.pickSpawn();
     this.intruders.set(id, new Intruder(this, id, 'neighbor', p.x, p.z, rand(0, 6.28), diff, room.base ?? w.unitBase));
-    // the tool room: an axe, a chainsaw, a machete and a hammer
-    const tr = w.rooms.find((r) => r.id === 'storage');
-    if (tr) {
-      const nav = w.navs[tr.level || 0] || w.nav;
-      for (const type of ['axe', 'chainsaw', 'machete', 'hammer']) {
-        const q = nav.randomPointIn(tr.rect, 0.35);
-        this.hostSpawnItem(type, q.x, (tr.base ?? 0) + 0.02, q.z);
-      }
-    }
+    // the tool room: axe, machete and hammer hanging on the pegboard, chainsaw and a grenade on the bench
+    ['axe', 'machete', 'hammer', 'chainsaw', 'grenade'].forEach((type, i) => {
+      const s = w.toolSpots[i];
+      if (s) this.hostSpawnItem(type, s.x, s.y, s.z, { ry: s.ry, hang: s.hang });
+    });
     // items for this house
     const inside = (s) => !!s.room;
     this.hostSpawnAtSpot('grenade', inside);
@@ -877,7 +889,7 @@ export class Game {
   // items (local representation)
   addItemLocal(it) {
     if (!it || this.items.has(it.id) || !ITEMS[it.type]) return;
-    const mesh = makeGroundItem(it.type);
+    const mesh = it.hang ? makeHangingItem(it.type) : makeGroundItem(it.type);
     mesh.position.set(it.x, it.y, it.z);
     mesh.rotation.y = it.ry || 0;
     this.scene.add(mesh);
@@ -1120,7 +1132,7 @@ export class Game {
   }
 
   dropPinFx() {
-    // the pin's ring and the safety lever come off and drop to the floor
+    // only the pin and its ring come off and drop to the floor
     const me = this.me;
     const metal = new THREE.MeshStandardMaterial({ color: '#c8ccd0', metalness: 0.85, roughness: 0.25 });
     const ring = new THREE.Group();
@@ -1129,9 +1141,8 @@ export class Game {
     const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.04, 5), metal);
     pin.position.set(0.028, 0, 0); pin.rotation.z = Math.PI / 2;
     ring.add(pin);
-    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.075, 0.006), metal);
     const hx = me.pos.x + Math.sin(me.bodyYaw) * 0.3, hz = me.pos.z + Math.cos(me.bodyYaw) * 0.3;
-    for (const [m, vy, sx] of [[ring, 1.0, 0.5], [lever, 1.6, -0.4]]) {
+    for (const [m, vy, sx] of [[ring, 1.0, 0.5]]) {
       m.position.set(hx, me.pos.y + 1.15, hz);
       this.scene.add(m);
       this.fx.push({ obj: m, t: 0, dur: 6, kind: 'pin', vy, vx: rand(-0.4, 0.4) + sx * Math.cos(me.bodyYaw), vz: rand(-0.4, 0.4) - sx * Math.sin(me.bodyYaw), floor: me.pos.y + 0.006, tinks: 0 });
@@ -1601,7 +1612,7 @@ export class Game {
     sfx.explode(d);
     this.shake = Math.min(1.2, this.shake + Math.max(0, 1.2 - d / 12));
     if (!me.dead && d < R && !w.losBlocked(e.x, e.z, me.pos.x, me.pos.z, 0.6, e.y)) {
-      this.applyDamage({ a: Math.round(140 * Math.pow(1 - d / R, 0.7)), x: e.x, z: e.z, s: 'grenade' });
+      this.applyDamage({ a: Math.round(140 * Math.pow(1 - d / R, 0.7)), x: e.x, z: e.z, s: this.intruders.has(e.owner) ? 'neighbor' : 'grenade' });
     }
     if (this.isHost) {
       for (const i of this.intruders.values()) {
@@ -1765,6 +1776,8 @@ export class Game {
     me.crouchAmt = damp(me.crouchAmt, me.crouch ? 1 : 0, 10, dt);
     a.crouch = me.crouchAmt;
     setHeld(rig, held, makeItemMesh);
+    // a pulled pin: the ring is gone from the grenade in your hand
+    if (held === 'grenade' && rig.held) { const ring = rig.held.getObjectByName('pinRing'); if (ring) ring.visible = !me.primed; }
     setFirstPerson(rig, !!this.fpView && !me.dead);
     animateRig(rig, dt);
     this.aimStrike(rig);
