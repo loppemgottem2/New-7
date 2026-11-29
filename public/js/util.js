@@ -4,10 +4,7 @@ export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 export const rand = (a, b) => a + Math.random() * (b - a);
-export const randInt = (a, b) => Math.floor(rand(a, b + 1));
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-export const dist2 = (x1, z1, x2, z2) => Math.hypot(x2 - x1, z2 - z1);
-export const round2 = (v) => Math.round(v * 100) / 100;
 
 export function wrapAngle(a) {
   a = (a + Math.PI) % (Math.PI * 2);
@@ -16,13 +13,6 @@ export function wrapAngle(a) {
 }
 export function angDamp(a, b, lambda, dt) {
   return a + wrapAngle(b - a) * (1 - Math.exp(-lambda * dt));
-}
-export function shuffle(arr) {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
 }
 
 /** Slab test: parametric entry t (0..1) where segment hits the rect, or -1. */
@@ -115,4 +105,17 @@ export class MinHeap {
     }
     return top;
   }
+}
+
+/**
+ * Free the GPU memory of everything under `root` (geometries and materials), except pieces that are
+ * shared through a cache (marked userData.shared). Textures are left alone: they're all shared.
+ */
+export function disposeTree(root) {
+  if (!root) return;
+  root.traverse((o) => {
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of mats) if (!m.userData.shared) m.dispose();
+  });
 }

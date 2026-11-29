@@ -1,6 +1,6 @@
 // Humanoid characters built from primitive shapes, with procedural animation.
 import * as THREE from 'three';
-import { damp } from './util.js';
+import { damp, disposeTree } from './util.js';
 import { compactHierarchy } from './merge.js';
 
 export const LOOK_OPTIONS = {
@@ -41,7 +41,7 @@ export const INTRUDER_LOOKS = {
 const geoCache = new Map();
 function G(key, fn) {
   let g = geoCache.get(key);
-  if (!g) { g = fn(); geoCache.set(key, g); }
+  if (!g) { g = fn(); g.userData.shared = true; geoCache.set(key, g); }
   return g;
 }
 const cap = (r, l) => G(`cap${r}_${l}`, () => new THREE.CapsuleGeometry(r, l, 5, 12));
@@ -501,7 +501,7 @@ export function buildHumanoid(lookIn = {}) {
     root, body, hips, spine, head, legs, arms, mats, look, fpHide,
     handR: arms[1].hand, handL: arms[0].hand,
     held: null, heldType: null,
-    anim: { phase: Math.random() * 6, speed: 0, action: null, actionP: 0, carry: false, hold: false, crouch: 0, dead: 0, airborne: false, fp: false, pitch: 0, idleT: Math.random() * 10 },
+    anim: { phase: Math.random() * 6, speed: 0, action: null, actionP: 0, hold: false, crouch: 0, dead: 0, airborne: false, fp: false, pitch: 0, idleT: Math.random() * 10 },
     flash: 0,
   };
   root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
@@ -518,21 +518,16 @@ export function setFirstPerson(rig, fp) {
   for (const m of rig.fpHide) m.visible = !fp;
 }
 
+/** Free a character: its own geometry and materials, and whatever it's holding (cached shapes stay). */
 export function disposeRig(rig) {
-  rig.root.traverse((o) => { if (o.isMesh && o.geometry.userData.own) o.geometry.dispose(); });
+  disposeTree(rig.root);
   for (const m of Object.values(rig.mats)) m.dispose();
-  rig.root.traverse((o) => {
-    if (o.isMesh && o.material && !Object.values(rig.mats).includes(o.material)) {
-      // per-rig materials created inline
-      if (!o.material.userData.shared) o.material.dispose();
-    }
-  });
 }
 
 /** Attach a held item mesh to the right hand. */
 export function setHeld(rig, type, makeMesh) {
   if (rig.heldType === type) return;
-  if (rig.held) { rig.handR.remove(rig.held); rig.held = null; }
+  if (rig.held) { rig.handR.remove(rig.held); disposeTree(rig.held); rig.held = null; }
   rig.heldType = type;
   if (type && makeMesh) {
     const m = makeMesh(type, true);
@@ -550,7 +545,7 @@ export function flashRig(rig) {
   // no red hit flash
 }
 
-const ACTION_DUR = { swing: 0.45, punch: 0.35, throw: 0.55, grenade: 0.6, use: 0.9, lift: 0.6, wave: 1.2, block: 0.55 };
+const ACTION_DUR = { swing: 0.45, punch: 0.35, grenade: 0.6, use: 0.9, lift: 0.6, wave: 1.2, block: 0.55 };
 export function actionDuration(a) { return ACTION_DUR[a] || 0.5; }
 
 export function startAction(rig, action) {
@@ -560,7 +555,7 @@ export function startAction(rig, action) {
 
 /**
  * Procedural animation.
- * anim.speed: horizontal speed m/s, anim.hold: holding an item, anim.carry: carrying furniture overhead,
+ * anim.speed: horizontal speed m/s, anim.hold: holding an item,
  * anim.crouch 0..1, anim.dead 0..1, anim.action + actionP.
  */
 export function animateRig(rig, dt) {
@@ -625,11 +620,6 @@ export function animateRig(rig, dt) {
     }
     rig.held.rotation.x = rx;
   }
-  if (a.carry) {
-    // arms up, a little wider, back straight so the furniture rests in the hands
-    lsx = rsx = -2.95; lex = rex = -0.25; lsz = 0.32; rsz = -0.32;
-    spineX = 0.02; headX = -0.15;
-  }
   if (a.crouch > 0.5 && !a.action) {
     const cw = moving ? Math.sin(a.phase) * 0.25 : 0;
     lsx = -0.55 - cw; lex = -1.0;
@@ -665,13 +655,6 @@ export function animateRig(rig, dt) {
         const e = p < 0.38 ? Math.sin((p / 0.38) * Math.PI / 2) : 1 - (p - 0.38) / 0.62;
         rsx = -0.55 - e * 1.05; rsz = -0.05 + e * 0.38; rex = -1.7 + e * 1.68;
         spineY = e * 0.5; spineX += e * 0.12;
-        break;
-      }
-      case 'throw': {
-        // overhead throw with both arms (carrying)
-        const e = p < 0.45 ? 0 : Math.min(1, (p - 0.45) / 0.2);
-        lsx = rsx = -2.95 + e * 1.9; lex = rex = -0.4 + e * 0.1;
-        spineX += p < 0.45 ? -0.2 : 0.25 * e;
         break;
       }
       case 'grenade': {

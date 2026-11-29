@@ -7,7 +7,6 @@ let white = null, brown = null;
 let amb = null;
 
 export function initAudio() {
-  import('./voice.js').then((m) => m.unlockVoice()).catch(() => {});
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -163,7 +162,6 @@ export const sfx = {
     }
     if (part === 'head') noise({ type: 'bandpass', f: 2200, q: 3, dur: 0.03, gain: 0.2, dest: d });
   },
-  hit(d = 0) { sfx.impact('fist', d); },
   hurt() {
     if (!ctx) return;
     const d = out(1, 0, 0.3);
@@ -242,11 +240,7 @@ export const sfx = {
     noise({ type: 'highpass', f: 3500, dur: 0.008, gain: 0.25, dest: d });
     noise({ t: 0.028, type: 'highpass', f: 2800, dur: 0.012, gain: 0.18, dest: d });
   },
-  throwF(dist = 0) {
-    if (!ctx) return;
-    const d = out(1, dist, 0.3);
-    noise({ type: 'bandpass', f: 300, f2: 900, q: 1.2, dur: 0.4, gain: 0.25, attack: 0.15, dest: d });
-  },
+
   crash(dist = 0) {
     if (!ctx) return;
     const d = out(1, dist, 0.6);
@@ -369,99 +363,3 @@ export function setAmbience(tod, indoor, on = true) {
   amb.bus.gain.setTargetAtTime(target, ctx.currentTime, 0.6);
 }
 
-// ---------------------------------------------------------------- mumbled voices
-// Speech-like mumbling: a soft glottal source (natural harmonic falloff, pitch jitter and drift)
-// plus breath noise, shaped by vowel formants that glide syllable to syllable. Not words, just voice.
-const VOWELS = [[730, 1090, 2440], [530, 1840, 2480], [300, 2200, 2900], [570, 840, 2410], [330, 900, 2240], [500, 1500, 2500], [660, 1700, 2400]];
-let glottal = null;
-function glottalWave() {
-  if (glottal) return glottal;
-  const n = 40, re = new Float32Array(n), im = new Float32Array(n);
-  for (let k = 1; k < n; k++) im[k] = 1 / Math.pow(k, 1.55) * (k % 2 ? 1 : 0.8);
-  glottal = ctx.createPeriodicWave(re, im, { disableNormalization: false });
-  return glottal;
-}
-
-/**
- * opts: { pitch (Hz), syllables, rate (syll/s), loud (0..1), breath (0..1), shake (0..1), femaleShift (formant scale), dist }
- */
-export function mumble(opts) {
-  if (!ctx || ctx.state !== 'running') return 0;
-  const { pitch = 120, syllables = 5, rate = 5.5, loud = 0.5, breath = 0.15, shake = 0, fScale = 1, dist = 0, rasp = 0 } = opts;
-  const att = Math.max(0, 1 - dist / 20);
-  if (att <= 0.03) return 0;
-  const t0 = now() + 0.02;
-  const dest = out(0.9, dist, 0.45);
-  const master = ctx.createGain();
-  master.gain.value = (0.24 + loud * 0.3) * att;
-  // gentle telephone-free band: keep it warm, no harsh highs
-  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3800 + loud * 1200; lp.Q.value = 0.5;
-  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = Math.max(70, pitch * 0.6);
-  master.connect(hp).connect(lp).connect(dest);
-
-  // sources
-  const osc = ctx.createOscillator();
-  osc.setPeriodicWave(glottalWave());
-  const vib = ctx.createOscillator(); vib.frequency.value = 4.5 + shake * 2;
-  const vibG = ctx.createGain(); vibG.gain.value = pitch * (0.006 + shake * 0.035);
-  vib.connect(vibG).connect(osc.frequency);
-  const voiceG = ctx.createGain(); voiceG.gain.value = 0;
-  osc.connect(voiceG);
-  const nz = ctx.createBufferSource(); nz.buffer = white; nz.loop = true;
-  const nzG = ctx.createGain(); nzG.gain.value = 0;
-  nz.connect(nzG);
-  // rough/gravelly voice: slow amplitude flutter on the voice
-  if (rasp > 0) {
-    const fl = ctx.createOscillator(); fl.type = 'triangle'; fl.frequency.value = pitch * 0.5;
-    const flG = ctx.createGain(); flG.gain.value = rasp * 0.25;
-    fl.connect(flG).connect(voiceG.gain);
-    fl.start(t0); fl.stop(t0 + syllables / rate + 1);
-  }
-  // three formant filters in parallel
-  const formants = [0, 1, 2].map((i) => {
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = [6, 9, 11][i];
-    const g = ctx.createGain(); g.gain.value = [1, 0.55, 0.25][i];
-    voiceG.connect(f); nzG.connect(f);
-    f.connect(g).connect(master);
-    return f;
-  });
-
-  // syllables: pitch contour (rises a little, then falls), small pauses between words
-  let t = t0;
-  const decl = loud > 0.75 ? 1.12 : 0.88; // shouting ends high, talking drifts down
-  for (let s = 0; s < syllables; s++) {
-    const dur = (0.7 + Math.random() * 0.6) / rate;
-    const v = VOWELS[Math.floor(Math.random() * VOWELS.length)];
-    const prog = s / Math.max(1, syllables - 1);
-    const p = pitch * (1 + Math.sin(prog * Math.PI) * 0.08 * (0.5 + loud)) * (1 + (decl - 1) * prog) * (1 + (Math.random() - 0.5) * 0.06);
-    osc.frequency.setTargetAtTime(p, t, 0.03);
-    formants.forEach((f, i) => f.frequency.setTargetAtTime(v[i] * fScale * (1 + (Math.random() - 0.5) * 0.06), t, 0.025));
-    const peak = 0.5 + Math.random() * 0.5;
-    voiceG.gain.setTargetAtTime(peak, t, 0.018);
-    voiceG.gain.setTargetAtTime(peak * 0.35, t + dur * 0.6, 0.03);
-    nzG.gain.setTargetAtTime(breath * 0.6 * peak + 0.05, t, 0.02);
-    // soft consonant onset now and then
-    if (Math.random() < 0.55) {
-      const c = ctx.createBufferSource(); c.buffer = white;
-      const cf = ctx.createBiquadFilter(); cf.type = 'bandpass'; cf.frequency.value = 2200 + Math.random() * 2600; cf.Q.value = 1.2;
-      const cg = ctx.createGain();
-      cg.gain.setValueAtTime(0.0001, t);
-      cg.gain.exponentialRampToValueAtTime(0.12 + loud * 0.08, t + 0.006);
-      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
-      c.connect(cf).connect(cg).connect(master);
-      c.start(t, Math.random(), 0.06);
-    }
-    t += dur;
-    if (s < syllables - 1 && Math.random() < 0.3) {
-      voiceG.gain.setTargetAtTime(0, t, 0.02);
-      nzG.gain.setTargetAtTime(0, t, 0.02);
-      t += 0.06 + Math.random() * 0.08;
-    }
-  }
-  voiceG.gain.setTargetAtTime(0, t, 0.05);
-  nzG.gain.setTargetAtTime(0, t, 0.05);
-  const end = t + 0.4;
-  osc.start(t0); vib.start(t0); nz.start(t0, Math.random());
-  osc.stop(end); vib.stop(end); nz.stop(end);
-  return end - t0;
-}

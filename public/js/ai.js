@@ -16,7 +16,7 @@ export const TYPES = {
   neighbor: { name: 'The Neighbor' },
 };
 export const TYPE_CODES = ['neighbor'];
-const ACTIONS = [null, 'swing', 'lift', 'use', 'grenade', 'punch', 'block'];
+const ACTIONS = [null, 'swing', 'lift', 'use', 'punch', 'block'];
 const STRIKE_WIN = { swing: [0.3, 0.72], punch: [0.2, 0.6] };
 const RUN = 5.2; // same as the player's run
 const FOV = 2.0; // ~115 degrees in front of him
@@ -43,7 +43,7 @@ export class Intruder {
     this.path = null; this.pi = 0; this.repathT = 0; this.goal = null; this.stairMode = null;
     this.moveSpeed = 0; this.animSpeed = 0;
     this.target = null; this.lastSeenT = 99; this.lastKnown = { x, z, y };
-    this.cd = 0; this.timer = 0; this.thinkT = 0; this.ignoreT = 0;
+    this.cd = 0; this.timer = 0; this.thinkT = 0;
     this.fiddleT = rand(6, 16); this.lockT = rand(4, 8); this.lockGoal = null;
     this.wander = null; this.wanderT = 0;
     this.stuckT = 0; this.lastPos = { x, z };
@@ -73,32 +73,9 @@ export class Intruder {
   }
 
   // ================= HOST SIMULATION =================
-  visiblePlayers(range, darkRange = range, fov = Math.PI * 2) {
-    const w = this.game.world;
-    const out = [];
-    for (const p of this.game.aiPlayers()) {
-      if (Math.abs((p.y || 0) - this.y) > 1.6) continue;
-      const dx = p.x - this.x, dz = p.z - this.z;
-      const d = Math.hypot(dx, dz);
-      const r = w.isDark(p.x, p.z, p.y || 0) && !p.flashlight ? darkRange : range;
-      if (d > r) continue;
-      if (fov < Math.PI * 2 && d > 1.2) {
-        const fwdA = Math.atan2(dx, dz);
-        if (Math.abs(wrapAngle(fwdA - this.rot)) > fov / 2) continue;
-      }
-      if (w.losBlocked(this.x, this.z, p.x, p.z, 1.3, this.y)) continue;
-      out.push({ p, d });
-    }
-    out.sort((a, b) => a.d - b.d);
-    return out;
-  }
   targetPlayer() {
     if (!this.target) return null;
     return this.game.aiPlayers().find((p) => p.id === this.target) || null;
-  }
-  canSee(p) {
-    if (Math.abs((p.y || 0) - this.y) > 1.6) return false;
-    return !this.game.world.losBlocked(this.x, this.z, p.x, p.z, 1.3, this.y);
   }
 
   /** Follow a navmesh path towards (gx, gz). Returns true when arrived. */
@@ -247,7 +224,7 @@ export class Intruder {
       this.physics(dt);
       return;
     }
-    this.cd -= dt; this.timer += dt; this.thinkT -= dt; this.lastSeenT += dt; this.ignoreT -= dt; this.hitT += dt; this.blockCd -= dt;
+    this.cd -= dt; this.timer += dt; this.thinkT -= dt; this.lastSeenT += dt; this.hitT += dt; this.blockCd -= dt;
     if (this.downT > 0) {
       // knocked over / staggered: physics has the body, the brain waits
       this.downT -= dt;
@@ -772,7 +749,6 @@ export class Intruder {
     r.root.rotation.y = this.rot;
     const a = r.anim;
     a.speed = this.dead ? 0 : this.animSpeed;
-    a.carry = false;
     a.crouch = damp(a.crouch, 0, 6, dt);
     a.dead = this.dead ? 1 : 0;
     const want = this.dead ? null : this.heldItem;

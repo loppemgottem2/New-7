@@ -48,7 +48,8 @@ export function buildBreakableWindow(world, axis, c, o, glassMat, postMat) {
   const probe = (s) => (axis === 'x' ? world.isInside(mid, c + s * 0.4) : world.isInside(c + s * 0.4, mid));
   const inSign = probe(-1) ? -1 : probe(1) ? 1 : -1;
   // three boards he can nail across the inside once it's broken (not there to begin with)
-  const wood = world.boardMat || (world.boardMat = new THREE.MeshStandardMaterial({ color: '#8a6a44', roughness: 0.85 }));
+  if (!world.boardMat) { world.boardMat = new THREE.MeshStandardMaterial({ color: '#8a6a44', roughness: 0.85 }); world.boardMat.userData.shared = true; }
+  const wood = world.boardMat;
   for (const f of [0.22, 0.52, 0.82]) {
     const bl = len + 0.24;
     const m = at(mid, o.y0 + H * f, bl, 0.14, 0.025, wood);

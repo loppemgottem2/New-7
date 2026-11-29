@@ -6,10 +6,9 @@ import { ITEMS, FIST, isWeapon, makeItemMesh, makeGroundItem } from './items.js'
 import { Intruder, TYPES, TYPE_CODES } from './ai.js';
 import { HOTBAR, BAG } from './ui.js';
 import { sfx, setAmbience } from './audio.js';
-import { speak, stopVoices } from './voice.js';
-import { clamp, damp, angDamp, rand, pick, circleRect } from './util.js';
+import { clamp, damp, angDamp, rand, pick, circleRect, disposeTree } from './util.js';
 import { BREAKS_WINDOWS, BREAKS_BOARDS } from './windows.js';
-import { capsuleHitsRig, sphereHitsRig, startRagdoll, updateRagdoll, stopRagdoll, jointPositions, limbCapsules } from './physics.js';
+import { capsuleHitsRig, sphereHitsRig, startRagdoll, updateRagdoll, stopRagdoll, limbCapsules } from './physics.js';
 
 const PART_MUL = { head: 1.6, torso: 1.0, arm: 0.75, leg: 0.8 };
 const STRIKE = { swing: [0.3, 0.72], punch: [0.2, 0.6] };
@@ -117,16 +116,15 @@ export class Game {
 
   stop() {
     this.running = false;
-    stopVoices();
     this.hud.setEnabled(false);
     this.hud.clearWorldUI();
     this.hud.closeInventory();
     this.hud.showDead(false);
     for (const i of this.intruders.values()) i.dispose();
-    for (const it of this.items.values()) this.scene.remove(it.mesh);
-    for (const g of this.grenades.values()) this.scene.remove(g.mesh);
+    for (const it of this.items.values()) { this.scene.remove(it.mesh); disposeTree(it.mesh); }
+    for (const g of this.grenades.values()) { this.scene.remove(g.mesh); disposeTree(g.mesh); }
     for (const r of this.remotes.values()) { this.scene.remove(r.rig.root); disposeRig(r.rig); }
-    for (const f of this.fx) this.scene.remove(f.obj);
+    for (const f of this.fx) { this.scene.remove(f.obj); disposeTree(f.obj); }
     this.fx = [];
     if (this.me) { this.scene.remove(this.me.rig.root); disposeRig(this.me.rig); }
     this.intruders.clear(); this.items.clear(); this.grenades.clear(); this.remotes.clear();
@@ -211,7 +209,6 @@ export class Game {
     for (const i of this.intruders.values()) i.resumeAsHost();
     for (const f of this.world.furniture) {
       if (f.state === 'flying') { f.state = 'rest'; f.vx = f.vy = f.vz = 0; f.y = this.world.groundAt(f.x, f.z, f.rad, f.y + 0.3); }
-      if (f.state === 'carried' && !this.intruders.get(f.carrier)) { f.state = 'rest'; f.carrier = null; f.y = 0; }
     }
     if ((this.phase === 'won' || this.phase === 'lost') && this.phaseT <= 0) this.phaseT = 3;
     if (!this.world.houseSpec) this.startRound();
@@ -229,7 +226,7 @@ export class Game {
   }
 
   furnSnap(f, i) {
-    return [i, +f.x.toFixed(2), +f.y.toFixed(2), +f.z.toFixed(2), +f.ry.toFixed(2), +f.rx.toFixed(2), +f.rz.toFixed(2), f.state === 'rest' ? 0 : f.state === 'carried' ? 1 : 2, f.carrier || 0];
+    return [i, +f.x.toFixed(2), +f.y.toFixed(2), +f.z.toFixed(2), +f.ry.toFixed(2), +f.rx.toFixed(2), +f.rz.toFixed(2), f.state === 'rest' ? 0 : 2];
   }
 
   // =====================================================================
@@ -365,10 +362,8 @@ export class Game {
         const d = Math.hypot(this.me.pos.x - e.x, this.me.pos.z - e.z);
         if (e.k.startsWith('imp_')) { if (e.from !== this.myId) sfx.impact(e.k.slice(4), d); }
         else if (e.k === 'hit') sfx.impact('fist', d);
-        else if (e.k === 'throw') sfx.throwF(d);
         else if (e.k === 'crash') sfx.crash(d);
         else if (e.k === 'alert') sfx.alert(d);
-        else if (e.k === 'scream') sfx.alert(d * 0.7);
         break;
       }
       default: break;
@@ -379,7 +374,7 @@ export class Game {
     this.gotFull = true;
     if (e.house && JSON.stringify(e.house) !== JSON.stringify(this.world.houseSpec)) this.applyHouse(e.house, false);
     this.world.applyWindowStates(e.wb);
-    for (const it of this.items.values()) this.scene.remove(it.mesh);
+    for (const it of this.items.values()) { this.scene.remove(it.mesh); disposeTree(it.mesh); }
     this.items.clear();
     for (const it of e.items || []) this.addItemLocal(it);
     this.world.applyInterStates(e.inter || {});
@@ -405,8 +400,7 @@ export class Game {
       const f = this.world.furniture[s[0]];
       if (!f) continue;
       f.tx = s[1]; f.ty = s[2]; f.tz = s[3]; f.ry = s[4]; f.rx = s[5]; f.rz = s[6];
-      f.state = s[7] === 0 ? 'rest' : s[7] === 1 ? 'carried' : 'flying';
-      f.carrier = s[8] || null;
+      f.state = s[7] === 0 ? 'rest' : 'flying';
       if (first) { f.x = f.tx; f.y = f.ty; f.z = f.tz; }
     }
   }
@@ -473,11 +467,11 @@ export class Game {
   applyHouse(spec, respawn) {
     for (const i of this.intruders.values()) i.dispose();
     this.intruders.clear();
-    for (const it of this.items.values()) this.scene.remove(it.mesh);
+    for (const it of this.items.values()) { this.scene.remove(it.mesh); disposeTree(it.mesh); }
     this.items.clear();
-    for (const g of this.grenades.values()) this.scene.remove(g.mesh);
+    for (const g of this.grenades.values()) { this.scene.remove(g.mesh); disposeTree(g.mesh); }
     this.grenades.clear();
-    for (const f of this.fx) { this.scene.remove(f.obj); f.obj.geometry?.dispose?.(); f.obj.material?.dispose?.(); }
+    for (const f of this.fx) { this.scene.remove(f.obj); disposeTree(f.obj); }
     this.fx = [];
     this.hud.clearWorldUI();
     this.world.buildHouse(spec);
@@ -549,11 +543,6 @@ export class Game {
     const i = pick(spots);
     const s = this.world.itemSpots[i];
     return this.hostSpawnItem(type, s.x, s.y, s.z, { container: s.container, spot: i });
-  }
-  countItems(type) {
-    let n = 0;
-    for (const i of this.items.values()) if (i.type === type) n += i.count;
-    return n;
   }
 
   hostSetInter(id, open) {
@@ -742,14 +731,6 @@ export class Game {
 
   stepFurniture(f, dt) {
     const w = this.world;
-    if (f.state === 'carried') {
-      const c = this.intruders.get(f.carrier);
-      if (!c || !c.alive) { this.launchFurniture(f, 0, 0, 0, 2); f.hit = true; return; }
-      f.x = c.x + Math.sin(c.rot) * 0.05; f.z = c.z + Math.cos(c.rot) * 0.05; f.y = c.y + 2.02;
-      f.ry = c.rot; f.rx = 0; f.rz = 0;
-      f.dirty = true;
-      return;
-    }
     if (f.state !== 'flying') return;
     f.dirty = true;
     const steps = 3, h = dt / steps;
@@ -778,7 +759,7 @@ export class Game {
       w.doorPush(p, sh.rad * 0.8, f.y, f.y + sh.height);
       // other furniture: knock it and bounce
       for (const o of w.furniture) {
-        if (o === f || o.state === 'carried') continue;
+        if (o === f) continue;
         const os = furnShape(o);
         if (f.y > o.y + os.height || o.y > f.y + sh.height) continue;
         const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = sh.rad + os.rad;
@@ -865,7 +846,7 @@ export class Game {
   }
 
   launchFurniture(f, vx, vy, vz, spinAmt = 4) {
-    f.state = 'flying'; f.carrier = null;
+    f.state = 'flying';
     f.vx = vx; f.vy = vy; f.vz = vz;
     f.spin = rand(-1, 1) * spinAmt; f.sx = rand(-1, 1) * spinAmt; f.sz = rand(-1, 1) * spinAmt;
     f.dirty = true;
@@ -873,7 +854,7 @@ export class Game {
 
   /** Host: a player walked into a piece: it gets a shove (velocity), lighter pieces move faster, tall ones can topple. */
   hostPushFurniture(f, dx, dz) {
-    if (!f || f.state === 'carried') return;
+    if (!f) return;
     const l = Math.hypot(dx, dz);
     if (l < 1e-5) return;
     const k = clamp(26 / f.mass, 2.5, 8); // shove strength per meter of overlap
@@ -906,6 +887,7 @@ export class Game {
     const it = this.items.get(id);
     if (!it) return;
     this.scene.remove(it.mesh);
+    disposeTree(it.mesh);
     this.items.delete(id);
     if (this.hud.promptTarget && this.hud.promptTarget.item === it) this.hud.hidePrompt();
   }
@@ -939,20 +921,6 @@ export class Game {
     const max = ITEMS[type]?.stack || 1;
     return this.me.inv.some((s) => !s || (s.type === type && s.count < max));
   }
-  removeFromInventory(type, n) {
-    const inv = this.me.inv;
-    const order = this.me.sel >= 0 ? [this.me.sel, ...inv.keys()] : [...inv.keys()];
-    for (const i of order) {
-      if (n <= 0) break;
-      const s = inv[i];
-      if (s && s.type === type) {
-        const take = Math.min(n, s.count);
-        s.count -= take; n -= take;
-        if (s.count <= 0) inv[i] = null;
-      }
-    }
-    this.renderInv();
-  }
   consumeSlot(i) {
     const s = this.me.inv[i];
     if (!s) return;
@@ -960,7 +928,6 @@ export class Game {
     if (s.count <= 0) this.me.inv[i] = null;
     this.renderInv();
   }
-  hasItem(type) { return this.me.inv.some((s) => s && s.type === type); }
   selectSlot(i) {
     if (!this.running) return;
     this.me.sel = this.me.sel === i ? -1 : i;
@@ -1351,7 +1318,7 @@ export class Game {
     // furniture: walk into it to push it (lighter pieces move more), duck under things that are high enough
     const pH = me.crouch ? 1.0 : 1.7;
     w.furniture.forEach((f, idx) => {
-      if (f.state === 'carried' || (f.state === 'flying' && Math.hypot(f.vx, f.vy, f.vz) > 3.5)) return;
+      if (f.state === 'flying' && Math.hypot(f.vx, f.vy, f.vz) > 3.5) return;
       const sh = furnShape(f);
       const top = f.y + sh.height;
       if (me.pos.y >= top - 0.36 || f.y >= me.pos.y + pH) return;
@@ -1611,19 +1578,20 @@ export class Game {
       if (this.isHost && g.rest > 0.25) {
         this.bcast({ e: 'boom', id: g.id, land: 1 });
         this.hostSpawnItem(g.item, g.x, ground + 0.02, g.z, { lit: g.lit });
-      } else if (!this.isHost && g.rest > 3) { this.scene.remove(g.mesh); this.grenades.delete(g.id); }
+      } else if (!this.isHost && g.rest > 3) { this.scene.remove(g.mesh); disposeTree(g.mesh); this.grenades.delete(g.id); }
       return;
     }
     if (this.isHost && g.fuse <= 0) {
       this.bcast({ e: 'boom', id: g.id, x: +g.x.toFixed(2), y: +g.y.toFixed(2), z: +g.z.toFixed(2), owner: g.owner });
     } else if (!this.isHost && g.fuse < -2) {
       this.scene.remove(g.mesh);
+      disposeTree(g.mesh);
       this.grenades.delete(g.id);
     }
   }
   onBoom(e) {
     const g = this.grenades.get(e.id);
-    if (g) { this.scene.remove(g.mesh); this.grenades.delete(e.id); }
+    if (g) { this.scene.remove(g.mesh); disposeTree(g.mesh); this.grenades.delete(e.id); }
     if (e.land) return; // a thrown item came to rest (no explosion)
     const w = this.world;
     const R = 5.2;
@@ -1645,7 +1613,6 @@ export class Game {
         i.damage(dmg, e.owner, e.x, e.z, { ix: ddx / dl, iz: ddz / dl, blast: true, part: 'torso', knock: 1 });
       }
       for (const f of w.furniture) {
-        if (f.state === 'carried') continue;
         const df = Math.hypot(f.x - e.x, f.z - e.z);
         if (df > R * 0.8 || w.losBlocked(e.x, e.z, f.x, f.z, 0.6, e.y)) continue;
         const k = (1 - df / (R * 0.8)) * 9 / Math.sqrt(f.mass);
@@ -1682,8 +1649,7 @@ export class Game {
       const k = f.t / f.dur;
       if (k >= 1) {
         this.scene.remove(f.obj);
-        f.obj.geometry?.dispose?.();
-        f.obj.material?.dispose?.();
+        disposeTree(f.obj);
         this.fx.splice(i, 1);
         continue;
       }
@@ -1719,10 +1685,6 @@ export class Game {
       for (const i of this.intruders.values()) i.clientUpdate(dt);
       for (const f of this.world.furniture) {
         f.x = damp(f.x, f.tx, 14, dt); f.y = damp(f.y, f.ty, 14, dt); f.z = damp(f.z, f.tz, 14, dt);
-        if (f.state === 'carried') {
-          const c = this.intruders.get(f.carrier);
-          if (c) { f.x = c.x; f.z = c.z; f.y = c.y + 2.02; f.ry = c.rot; }
-        }
       }
       if (!this.gotFull) this.hud.setWave('Joining...', 'Syncing with host');
     }
@@ -1761,19 +1723,8 @@ export class Game {
     }
     this.world.npcLight.intensity = 0;
     for (const i of this.intruders.values()) i.renderUpdate(dt);
-    // furniture visuals (carried pieces sit in the carrier's raised hands)
+    // furniture visuals
     for (const f of this.world.furniture) {
-      if (f.state === 'carried') {
-        const c = this.intruders.get(f.carrier);
-        if (c) {
-          c.rig.root.updateMatrixWorld(true);
-          c.rig.handL.getWorldPosition(_v3);
-          c.rig.handR.getWorldPosition(_v4);
-          f.x = (_v3.x + _v4.x) / 2; f.z = (_v3.z + _v4.z) / 2;
-          f.y = Math.min(_v3.y, _v4.y) - 0.14;
-          f.ry = c.rot; f.rx = 0; f.rz = 0;
-        }
-      }
       f.mesh.rotation.set(f.rx, f.ry, f.rz);
       f.mesh.position.set(f.x, f.y + furnShape(f).lift, f.z);
     }
