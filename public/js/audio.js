@@ -205,6 +205,29 @@ export const sfx = {
       tone({ t: t + 0.005, f: jitter(1850), dur: 0.05, gain: 0.03, type: 'triangle', dest: d });
     }
   },
+  /** A window pane smashing: a sharp crack, then glass raining down. */
+  glass(dist = 0) {
+    if (!ctx) return;
+    const d = out(1, dist, 0.6);
+    noise({ type: 'highpass', f: 2500, dur: 0.12, gain: 0.35, dest: d });
+    noise({ type: 'bandpass', f: 5200, q: 1.5, dur: 0.5, gain: 0.12, attack: 0.01, dest: d });
+    for (let i = 0; i < 9; i++) tone({ t: 0.03 + Math.random() * 0.45, f: jitter(3800, 0.35), dur: 0.08, gain: 0.025, type: 'triangle', dest: d });
+  },
+  /** A wooden window post snapping off. */
+  snap(dist = 0) {
+    if (!ctx) return;
+    const d = out(1, dist, 0.5);
+    noise({ type: 'bandpass', f: 1400, q: 1.2, dur: 0.09, gain: 0.3, dest: d });
+    noise({ t: 0.02, type: 'lowpass', f: 600, dur: 0.15, gain: 0.25, dest: d });
+    thud(d, 0.25, 160);
+  },
+  /** A chunk landing: glass tinkles, wood knocks. */
+  chunk(kind = 'glass', dist = 0) {
+    if (!ctx) return;
+    const d = out(0.6, dist, 0.3);
+    if (kind === 'glass') tone({ f: jitter(4200, 0.3), dur: 0.06, gain: 0.03, type: 'triangle', dest: d });
+    else thud(d, 0.08, 210);
+  },
   /** The metal lock switch sliding over. */
   bolt() {
     if (!ctx) return;

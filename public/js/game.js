@@ -8,6 +8,7 @@ import { HOTBAR, BAG } from './ui.js';
 import { sfx, setAmbience } from './audio.js';
 import { speak, stopVoices } from './voice.js';
 import { clamp, damp, angDamp, rand, pick, circleRect } from './util.js';
+import { BREAKS_WINDOWS } from './windows.js';
 import { capsuleHitsRig, sphereHitsRig, startRagdoll, updateRagdoll, stopRagdoll, jointPositions, limbCapsules } from './physics.js';
 
 const PART_MUL = { head: 1.6, torso: 1.0, arm: 0.75, leg: 0.8 };
@@ -50,6 +51,8 @@ export class Game {
     this.onExit = onExit;
     this.running = false;
     this.fx = [];
+    // falling window chunks: glass tinkles, wood knocks
+    world.onDebrisHit = (ch, p) => { if (this.me) sfx.chunk(ch.rest === 'flat' ? 'glass' : 'wood', this.me.pos.distanceTo(p)); };
     hud.onSlot = (i) => this.selectSlot(i);
     hud.onPrompt = (t) => this.interact(t);
     hud.onInvSwap = (a, b) => this.swapSlots(a, b);
@@ -221,7 +224,7 @@ export class Game {
     this.net.relay(pid, {
       e: 'full', house: this.world.houseSpec, wv: this.wave, ph: this.phase, pt: this.phaseT, cl: this.clearedTotal,
       items, inter: this.world.interStates(), F: this.world.furniture.map((f, i) => this.furnSnap(f, i)),
-      I: [...this.intruders.values()].map((i) => i.snap()), seq: this.seq,
+      I: [...this.intruders.values()].map((i) => i.snap()), seq: this.seq, wb: this.world.windowStates(),
     });
   }
 
@@ -305,6 +308,20 @@ export class Game {
         }
         break;
       }
+      case 'wbrk': {
+        if (!host) return;
+        const kind = this.world.breakWindowPart(e.w | 0, e.p | 0, +e.dx || 0, +e.dz || 0);
+        const c = this.world.windowPartCenter(e.w | 0, e.p | 0);
+        const d = c ? this.me.pos.distanceTo(c) : 0;
+        if (kind === 'glass') sfx.glass(d); else if (kind === 'post') sfx.snap(d);
+        break;
+      }
+      case 'whitfx': {
+        if (!host) return;
+        const c = this.world.windowPartCenter(e.w | 0, e.p | 0);
+        if (c && e.from !== this.myId) sfx.impact('wood', this.me.pos.distanceTo(c));
+        break;
+      }
       case 'rattle': {
         if (!host) return;
         const it = this.world.inter.get(e.id);
@@ -352,6 +369,7 @@ export class Game {
   applyFull(e) {
     this.gotFull = true;
     if (e.house && JSON.stringify(e.house) !== JSON.stringify(this.world.houseSpec)) this.applyHouse(e.house, false);
+    this.world.applyWindowStates(e.wb);
     for (const it of this.items.values()) this.scene.remove(it.mesh);
     this.items.clear();
     for (const it of e.items || []) this.addItemLocal(it);
@@ -481,6 +499,7 @@ export class Game {
     const me = this.me;
     if (me.rig.rag) stopRagdoll(me.rig);
     me.dead = false; me.spec = false; me.gameOver = false; me.crouch = false; this.hud.setCrouch(false);
+    me.climb = null;
     me.hp = 100;
     me.pos.set(PLAYER_SPAWN.x + rand(-1.5, 1.5), 0, PLAYER_SPAWN.z);
     me.vx = me.vz = me.vy = 0;
@@ -577,6 +596,14 @@ export class Game {
         const dmg = clamp(+m.dmg || 0, 0, 80);
         i.damage(dmg, from, +m.x || 0, +m.z || 0, { ix: +m.ix || 0, iz: +m.iz || 0, part: m.part, knock: clamp(+m.knock || 0, 0, 1), len: clamp(+m.len || 0, 0, 1.5) });
         if (this.online) this.bcast({ e: 'fx', k: 'imp_' + (m.mat || 'fist'), x: +i.x.toFixed(1), z: +i.z.toFixed(1), from });
+        break;
+      }
+      case 'whit': {
+        const win = w.breakWins[m.w | 0], part = win && win.parts[m.p | 0];
+        if (!part || part.broken) return;
+        part.hp--;
+        if (part.hp <= 0) this.bcast({ e: 'wbrk', w: m.w | 0, p: m.p | 0, dx: clamp(+m.dx || 0, -1, 1), dz: clamp(+m.dz || 0, -1, 1) });
+        else this.bcast({ e: 'whitfx', w: m.w | 0, p: m.p | 0, from });
         break;
       }
       case 'push': {
@@ -1163,7 +1190,48 @@ export class Game {
       this.shake = Math.max(this.shake, 0.18);
       if (this.settings.vibrate && navigator.vibrate) { try { navigator.vibrate(30); } catch { /* */ } }
     }
+    // hard tools (metal or hard wood) break window glass and chop off the frame posts: one part per swing
+    if (sw.type && !sw.winHit && BREAKS_WINDOWS.has(sw.def.mat)) {
+      const h = this.world.windowHit(cap.A, cap.B, cap.r, sw.prevB);
+      if (h) {
+        sw.winHit = true;
+        const c = this.world.windowPartCenter(h.w, h.p);
+        const dx = c.x - me.pos.x, dz = c.z - me.pos.z, d = Math.hypot(dx, dz) || 1;
+        this.toHost({ a: 'whit', w: h.w, p: h.p, dx: +(dx / d).toFixed(2), dz: +(dz / d).toFixed(2) });
+        if (h.part.kind === 'post') sfx.impact('wood', 0);
+        this.shake = Math.max(this.shake, 0.12);
+      }
+    }
     sw.prevA = cap.A; sw.prevB = cap.B;
+  }
+
+  /** Over the sill and down the other side: up to the sill, through the opening, then drop to the floor. */
+  updateClimb(dt) {
+    const me = this.me, c = me.climb;
+    c.t = Math.min(1, c.t + dt / c.dur);
+    const t = c.t;
+    const ease = (x) => x * x * (3 - 2 * x);
+    let x, z, y;
+    if (t < 0.5) { // step up onto the sill, at the opening
+      const k = ease(t / 0.5);
+      x = c.from.x + (c.mid.x - c.from.x) * k; z = c.from.z + (c.mid.z - c.from.z) * k;
+      y = c.from.y + (c.sill + 0.05 - c.from.y) * Math.sin(k * Math.PI / 2);
+    } else { // over and down
+      const k = ease((t - 0.5) / 0.5);
+      x = c.mid.x + (c.to.x - c.mid.x) * k; z = c.mid.z + (c.to.z - c.mid.z) * k;
+      y = c.sill + 0.05 + (c.to.y - c.sill - 0.05) * k * k;
+    }
+    me.pos.set(x, y, z);
+    me.vx = me.vz = me.vy = 0;
+    me.speed = 0;
+    me.bodyYaw = angDamp(me.bodyYaw, Math.atan2(c.to.x - c.from.x, c.to.z - c.from.z), 10, dt);
+    if (t >= 1) {
+      me.climb = null;
+      me.crouch = c.crouch || this.world.headBlocked(me.pos.x, me.pos.z, 0.3, me.pos.y);
+      this.hud.setCrouch(me.crouch);
+      me.grounded = true;
+      sfx.land();
+    }
   }
 
   playerRig(id) {
@@ -1224,6 +1292,18 @@ export class Game {
       me.specPos.y = clamp(me.specPos.y, 0.4, 30);
       me.specPos.z = clamp(me.specPos.z, -45, 25);
       return;
+    }
+
+    // climbing through a broken window
+    if (me.climb) { this.updateClimb(dt); return; }
+    if (inp.jump && me.grounded) {
+      const c = this.world.climbTarget(me.pos, this.camDir(_v));
+      if (c) {
+        me.climb = { t: 0, dur: 1.0, from: { x: me.pos.x, y: me.pos.y, z: me.pos.z }, ...c, crouch: me.crouch };
+        me.crouch = true; me.vx = me.vz = me.vy = 0;
+        sfx.jump();
+        return;
+      }
     }
 
     // movement

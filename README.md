@@ -68,6 +68,13 @@ and keeps the front and back doors locked (now and then he unlocks one). He pick
 and uses healing items on himself. For now he never attacks you. He drops whatever
 he's holding when he goes down.
 
+### Breaking in through a window
+
+Every window has four glass panes and four frame posts. Swing a hard tool at them (metal or hard wood:
+bat, shovel, golf club, rake, frying pan, kitchen knife; not your fists or the broom). One swing smashes
+a pane; a post takes two hits to chop off. Each piece breaks into a few big chunks that fall and land on
+the floor. Once every pane and post is gone, walk up to the window, face it and press Jump to climb through.
+
 ### Locked doors
 
 The front and back doors start locked. Each has a metal lock switch on the inside wall next to the door:
@@ -108,6 +115,7 @@ public/js/main.js    boot, menus, customization, settings, render loop
 public/js/game.js    player, host simulation, replication, items, grenades, waves
 public/js/ai.js      the Neighbor's behavior
 public/js/world.js   neighborhood, house, furniture, doors, lights, collision
+public/js/windows.js breakable windows, falling chunks, climbing through
 public/js/character.js  humanoids built from shapes + procedural animation
 public/js/items.js   item definitions, models, icons
 public/js/nav.js     A* pathfinding grid

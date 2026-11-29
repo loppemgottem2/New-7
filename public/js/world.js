@@ -4,6 +4,7 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { NavGrid } from './nav.js';
 import { compactHierarchy } from './merge.js';
 import { circleRect, circleOverlapsRect, segRectT, pointInRect, clamp } from './util.js';
+import { buildBreakableWindow, windowMethods } from './windows.js';
 
 // Current house footprint (updated whenever a new house is built)
 export const HOUSE = { x0: -8, x1: 8, z0: -24, z1: -12, wallH: 2.8, top: 2.8, kind: 'medium', floor: 0, duplex: false, name: 'Medium house' };
@@ -207,6 +208,7 @@ export class World {
     this.scene = scene;
     this.quality = quality;
     this.rects = [];
+    this.breakWins = []; this.debris = [];
     this.rooms = [];
     this.inter = new Map();
     this.furniture = [];
@@ -605,6 +607,8 @@ export class World {
   // =====================================================================
   // HOUSES: a premade layout is picked each round (small / medium / large / duplex)
   clearHouse() {
+    this.clearDebris();
+    this.breakWins = [];
     this.roomMeshes = [];
     if (this.hroot) {
       this.hroot.traverse((o) => { if (o.isMesh && o.geometry.userData.own) o.geometry.dispose(); });
@@ -947,7 +951,7 @@ export class World {
         const sun = 0.3 + Math.max(0, nx * SUN_H.x + nz * SUN_H.z);
         this.windows.push({ x: axis === 'x' ? mid : c, z: axis === 'x' ? c : mid, nx, nz, len: o.a1 - o.a0, sun, level });
       }
-      this.openingTrim(axis, c, o, ext);
+      this.openingTrim(axis, c, o, ext, primary);
       cur = o.a1;
     }
     piece(cur, a1, 0, H);
@@ -1427,7 +1431,7 @@ export class World {
     m.castShadow = false;
   }
 
-  openingTrim(axis, c, o, ext) {
+  openingTrim(axis, c, o, ext, primary = false) {
     const trim = this.mats.trim;
     const T = WALL_T + (ext ? 0.12 : 0.04);
     const off = ext ? ext * 0.025 : 0;
@@ -1442,6 +1446,8 @@ export class World {
     if (o.type === 'window') {
       B(len + 0.2, 0.06, o.y0 - 0.02, mid); // sill
       const glass = M('#a8c4d8', { transparent: true, opacity: 0.18, rough: 0.05, metal: 0.1 });
+      // the player's house: every pane and post can be broken
+      if (primary) { buildBreakableWindow(this, axis, c, o, glass, trim); return; }
       const gm = axis === 'x'
         ? this.box(len, o.y1 - o.y0, 0.02, glass, mid, (o.y0 + o.y1) / 2, c)
         : this.box(0.02, o.y1 - o.y0, len, glass, c, (o.y0 + o.y1) / 2, mid);
@@ -2062,6 +2068,7 @@ export class World {
 
   update(dt) {
     if (this.navDirty) this.updateDoorNav();
+    if (this.debris.length) this.updateDebris(dt);
     for (const it of this.inter.values()) {
       if (it.kind === 'door' || it.kind === 'cab') {
         const target = it.open ? it.openAngle : 0;
@@ -2107,6 +2114,8 @@ export class World {
     }
   }
 }
+
+Object.assign(World.prototype, windowMethods);
 
 const _e = new THREE.Euler(), _qv = new THREE.Vector3();
 /** Shape of a furniture piece in its current rotation: lift (center above its lowest point), height, horizontal radius. */
