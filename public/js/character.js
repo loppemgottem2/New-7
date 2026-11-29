@@ -550,7 +550,7 @@ export function flashRig(rig) {
   // no red hit flash
 }
 
-const ACTION_DUR = { swing: 0.45, punch: 0.35, throw: 0.55, grenade: 0.6, use: 0.9, lift: 0.6, wave: 1.2 };
+const ACTION_DUR = { swing: 0.45, punch: 0.35, throw: 0.55, grenade: 0.6, use: 0.9, lift: 0.6, wave: 1.2, block: 0.55 };
 export function actionDuration(a) { return ACTION_DUR[a] || 0.5; }
 
 export function startAction(rig, action) {
@@ -683,6 +683,13 @@ export function animateRig(rig, dt) {
       case 'use': {
         const e = Math.sin(Math.min(1, p) * Math.PI);
         rsx = -0.5 - e * 1.0; rex = -0.5 - e * 1.6; rsz = 0.3 * e;
+        break;
+      }
+      case 'block': {
+        // left forearm thrown up across the face to take the hit
+        const e = Math.sin(Math.min(1, p) * Math.PI);
+        lsx = -0.5 - e * 2.0; lex = -0.4 - e * 1.5; lsz = 0.2 - e * 0.75;
+        spineX -= e * 0.12; headX = -e * 0.15;
         break;
       }
       case 'lift': {

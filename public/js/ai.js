@@ -1,18 +1,31 @@
 // The Neighbor: the one intruder per house.
-// He walks around the house, opens and closes doors and flips light switches at random, picks up items,
-// and uses them: flashlight on in the dark, sodas and first aid kits on himself, practice swings with tools.
-// He doesn't attack yet.
+// At home he walks around, opens and closes doors, flips light switches, keeps the outside doors locked,
+// picks up items and uses them, and boards up broken windows if he has the hammer.
+// He sees only what's in front of him (a field of view, blocked by walls). Spot him on his property and
+// he grabs the best weapon from the tool room, then chases you at running speed, out of the house if he
+// has to, to where he last saw you and on to where he thinks you went. He gives up if you get far enough
+// away or he's run far enough, then goes home. He blocks some of your hits with his arm.
 // The host runs hostUpdate(); every client renders via renderUpdate().
 import { buildHumanoid, INTRUDER_LOOKS, animateRig, startAction, setHeld, flashRig, disposeRig } from './character.js';
 import { makeItemMesh, ITEMS } from './items.js';
 import { angDamp, damp, pick, rand, clamp, wrapAngle } from './util.js';
-import { startRagdoll, updateRagdoll, stopRagdoll } from './physics.js';
+import { capsuleHitsRig, startRagdoll, updateRagdoll, stopRagdoll } from './physics.js';
+import { FIST } from './items.js';
 
 export const TYPES = {
   neighbor: { name: 'The Neighbor' },
 };
 export const TYPE_CODES = ['neighbor'];
-const ACTIONS = [null, 'swing', 'lift', 'use', 'grenade'];
+const ACTIONS = [null, 'swing', 'lift', 'use', 'grenade', 'punch', 'block'];
+const STRIKE_WIN = { swing: [0.3, 0.72], punch: [0.2, 0.6] };
+const RUN = 5.2; // same as the player's run
+const FOV = 2.0; // ~115 degrees in front of him
+// his property: the house and the yard around it
+const PROP = { x0: -16.3, x1: 16.3, z0: -32.3, z1: -3.4 };
+const onProperty = (p) => p.x > PROP.x0 && p.x < PROP.x1 && p.z > PROP.z0 && p.z < PROP.z1;
+const offProperty = (p) => Math.hypot(Math.max(PROP.x0 - p.x, 0, p.x - PROP.x1), Math.max(PROP.z0 - p.z, 0, p.z - PROP.z1));
+// everything he ever says
+const SAY = { spot: 'I FOUND YOU!', got: 'BYE BYE NOW!', giveUp: ['GOOD JOB!', 'NEXT TIME!'] };
 
 export class Intruder {
   constructor(game, id, type, x, z, rot = 0, diff = 0.5, y = 0) {
@@ -36,6 +49,8 @@ export class Intruder {
     this.stuckT = 0; this.lastPos = { x, z };
     this.downT = 0;
     this.heldItem = null; this.itemGoal = null; this.lit = false; this.useT = rand(8, 16);
+    this.strike = null; this.hitT = 99; this.blockCd = 0; this.chaseDist = 0; this.lastVel = { x: 0, z: 0 };
+    this.predicted = null; this.armGoal = null; this.home = null; this.boardGoal = null; this.boardT = 0;
     // net interpolation targets
     this.tx = x; this.tz = z; this.ty = y; this.trot = rot;
     this.rig = buildHumanoid(INTRUDER_LOOKS.neighbor);
@@ -67,7 +82,7 @@ export class Intruder {
       const d = Math.hypot(dx, dz);
       const r = w.isDark(p.x, p.z, p.y || 0) && !p.flashlight ? darkRange : range;
       if (d > r) continue;
-      if (fov < Math.PI * 2 && d > 3) {
+      if (fov < Math.PI * 2 && d > 1.2) {
         const fwdA = Math.atan2(dx, dz);
         if (Math.abs(wrapAngle(fwdA - this.rot)) > fov / 2) continue;
       }
@@ -135,7 +150,7 @@ export class Intruder {
       // no path: walk directly if close
       const d = Math.hypot(gx - this.x, gz - this.z);
       if (d < arriveDist) { this.moveSpeed = 0; return true; }
-      this.steer(gx, gz, speed * 0.6, dt);
+      this.steer(gx, gz, speed * 0.85, dt);
       return false;
     }
     while (this.pi < this.path.length) {
@@ -166,6 +181,17 @@ export class Intruder {
 
   damage(amount, fromId, fx, fz, hit = null) {
     if (!this.alive) return;
+    // he sometimes throws an arm up and blocks a hit he sees coming (from the front)
+    const facingHit = Math.abs(wrapAngle(Math.atan2(fx - this.x, fz - this.z) - this.rot)) < 1.0;
+    if (hit && !hit.blast && fromId && facingHit && this.downT <= 0 && this.blockCd <= 0 && Math.random() < 0.3 + this.diff * 0.25) {
+      this.blockCd = 1.2;
+      this.act('block');
+      this.hp -= amount * 0.3;
+      flashRig(this.rig);
+      if (this.hp <= 0) { this.hp = 0; this.lastImpulse = { x: 0, y: 1, z: 0, part: 'torso' }; this.die(fromId); return; }
+      this.aggro(fromId);
+      return;
+    }
     this.hp -= amount;
     flashRig(this.rig);
     const d = Math.hypot(this.x - fx, this.z - fz) || 1;
@@ -191,7 +217,16 @@ export class Intruder {
       const dur = down ? rand(1.1, 1.8) : Math.min(0.9, 0.14 + force * 0.07);
       this.game.bcast({ e: 'rag', id: this.id, ix: +this.lastImpulse.x.toFixed(2), iy: +this.lastImpulse.y.toFixed(2), iz: +this.lastImpulse.z.toFixed(2), dur: +dur.toFixed(2), part: this.lastImpulse.part });
       this.downT = dur + (down ? 0.5 : 0.1);
+      this.strike = null;
     }
+    this.aggro(fromId);
+  }
+
+  /** Somebody hit him: he knows where they are now. */
+  aggro(fromId) {
+    if (!fromId || this.state === 'chase' || this.state === 'arm') return;
+    const p = this.game.aiPlayers().find((pp) => pp.id === fromId);
+    if (p) this.alert(p);
   }
 
   die(byId) {
@@ -212,7 +247,7 @@ export class Intruder {
       this.physics(dt);
       return;
     }
-    this.cd -= dt; this.timer += dt; this.thinkT -= dt; this.lastSeenT += dt; this.ignoreT -= dt;
+    this.cd -= dt; this.timer += dt; this.thinkT -= dt; this.lastSeenT += dt; this.ignoreT -= dt; this.hitT += dt; this.blockCd -= dt;
     if (this.downT > 0) {
       // knocked over / staggered: physics has the body, the brain waits
       this.downT -= dt;
@@ -279,10 +314,9 @@ export class Intruder {
         const a = Math.atan2(it.pos.x - this.x, it.pos.z - this.z);
         if (Math.abs(wrapAngle(a - this.rot)) >= 1.3) continue;
         if (it.locked) {
-          // it's his house: he unlocks it on his way through, if he's on the side with the lock
-          const lk = it.lock;
-          if (!lk || (this.x - lk.home.x) * lk.nx + (this.z - lk.home.z) * lk.nz <= 0) continue;
-          this.game.hostSetInter(lk.id, false);
+          // it's his house and he has the keys: he unlocks it on his way through
+          if (!it.lock) continue;
+          this.game.hostSetInter(it.lock.id, false);
         }
         this.game.hostSetInter(it.id, true);
       }
@@ -294,7 +328,7 @@ export class Intruder {
     this.fiddleT -= dt;
     if (this.fiddleT > 0) return;
     this.fiddleT = rand(10, 24) / (0.6 + this.diff * 0.6);
-    if (Math.random() > 0.45 + this.diff * 0.3) return;
+    if (this.state === 'chase' || this.state === 'arm' || this.state === 'search' || Math.random() > 0.45 + this.diff * 0.3) return;
     let best = null, bd = 1.6;
     for (const it of this.game.world.inter.values()) {
       if (it.kind !== 'switch' && it.kind !== 'door' && it.kind !== 'lock') continue;
@@ -390,16 +424,136 @@ export class Intruder {
       }
       return;
     }
-    if (held.kind === 'melee' && this.useT <= 0 && this.moveSpeed < 0.3) {
+    if (held.kind === 'melee' && this.state === 'wander' && this.useT <= 0 && this.moveSpeed < 0.3) {
       // a practice swing (it doesn't hit anyone)
       this.useT = rand(10, 22);
       this.act('swing'); this.cd = held.cd + 0.5;
     }
   }
 
+  say(text) { this.game.hostSay(this.id, text); }
+
+  // ---------------- SEEING YOU
+  /** Can he see this player right now? Only in front of him, never through walls, not far in the dark. */
+  sees(p) {
+    if (Math.abs((p.y || 0) - this.y) > 1.6) return false;
+    const w = this.game.world;
+    const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz);
+    const range = w.isDark(p.x, p.z, p.y || 0) && !p.flashlight ? 7 : 24;
+    if (d > range) return false;
+    if (d > 1.2 && Math.abs(wrapAngle(Math.atan2(dx, dz) - this.rot)) > FOV / 2) return false;
+    return !w.losBlocked(this.x, this.z, p.x, p.z, 1.3, this.y);
+  }
+
+  /** Spotted someone on his property: shout, then go arm himself (or straight for them if he already is). */
+  alert(p) {
+    if (this.state !== 'chase' && this.state !== 'arm' && this.state !== 'search') this.say(SAY.spot);
+    this.target = p.id; this.lastSeenT = 0; this.lastKnown = { x: p.x, z: p.z, y: p.y || 0 };
+    this.lastVel = { x: p.vx || 0, z: p.vz || 0 };
+    this.chaseDist = 0; this.predicted = null; this.path = null; this.lockGoal = null; this.boardGoal = null;
+    this.game.hostFx('alert', this.x, this.z);
+    const held = this.heldItem ? ITEMS[this.heldItem] : null;
+    if (held && held.kind === 'melee' && held.dmg >= 40) { this.state = 'chase'; return; }
+    this.armGoal = this.pickWeapon();
+    this.state = this.armGoal ? 'arm' : 'chase';
+  }
+
+  /** The best weapon he can find, from the tool room first: a random pick among the strongest there. */
+  pickWeapon() {
+    const g = this.game, w = g.world;
+    const melee = [...g.items.values()].filter((it) => ITEMS[it.type]?.kind === 'melee' && !(it.container && !w.isContainerOpen(it.container)) && w.roomAt(it.x, it.z, it.y));
+    const tool = melee.filter((it) => w.roomAt(it.x, it.z, it.y)?.id === 'storage' && ITEMS[it.type].dmg >= 40);
+    const pool = tool.length ? tool : melee.filter((it) => ITEMS[it.type].dmg >= 30);
+    if (!pool.length) return null;
+    const best = Math.max(...pool.map((it) => ITEMS[it.type].dmg));
+    const top = pool.filter((it) => ITEMS[it.type].dmg >= best - 20);
+    return top[Math.floor(Math.random() * top.length)].id;
+  }
+
+  /** Track the target: true if he can see them (and updates where they were and where they were heading). */
+  track(tgt) {
+    if (!tgt || !this.sees(tgt)) return false;
+    this.lastSeenT = 0;
+    this.lastKnown = { x: tgt.x, z: tgt.z, y: tgt.y || 0 };
+    this.lastVel = { x: tgt.vx || 0, z: tgt.vz || 0 };
+    this.predicted = null;
+    return true;
+  }
+
+  /** Run to a point, in the house or outside it (the nav grid only covers his property). */
+  runTo(gx, gz, gy, speed, dt, arrive = 0.6) {
+    const w = this.game.world;
+    const inGrid = (x, z) => x > PROP.x0 && x < PROP.x1 && z > PROP.z0 && z < PROP.z1;
+    if (inGrid(gx, gz)) return this.navTo(gx, gz, speed, dt, 0.5, arrive, w.levelOf(gy ?? this.y));
+    // off his property: head for the nearest edge through the grid, then straight at it
+    const cx = clamp(gx, PROP.x0 + 0.4, PROP.x1 - 0.4), cz = clamp(gz, PROP.z0 + 0.4, PROP.z1 - 0.4);
+    if (inGrid(this.x, this.z) && Math.hypot(cx - this.x, cz - this.z) > 1.0) { this.navTo(cx, cz, speed, dt, 0.5, 0.5, 0); return false; }
+    if (Math.hypot(gx - this.x, gz - this.z) < arrive) { this.stop(); return true; }
+    this.path = null; this.stairMode = null;
+    this.steer(gx, gz, speed, dt);
+    return false;
+  }
+
+  giveUp(text = SAY.giveUp[Math.floor(Math.random() * SAY.giveUp.length)]) {
+    if (text) this.say(text);
+    this.state = 'return'; this.target = null; this.strike = null; this.predicted = null; this.path = null;
+    this.home = this.randomRoomPoint();
+  }
+
+  /** Swing whatever he's holding (or his fist) at the target. */
+  strikeAt(tgt, dt) {
+    const held = this.heldItem ? ITEMS[this.heldItem] : null;
+    const wpn = held && held.kind === 'melee' ? held : FIST;
+    this.stop();
+    this.face(tgt.x, tgt.z, dt, 16);
+    if (this.cd > 0) return;
+    const action = wpn === FIST ? 'punch' : 'swing';
+    this.act(action);
+    this.cd = (wpn.cd || 0.5) + 0.35 + (1 - this.diff) * 0.4;
+    this.strike = { action, dmg: Math.round(wpn.dmg * (0.55 + this.diff * 0.25)), hit: wpn.hit || null, mat: wpn.mat || 'fist', done: new Set() };
+  }
+
+  /** Host: his swing has to actually touch one of your limbs. */
+  checkStrike() {
+    const st = this.strike;
+    const a = this.rig.anim;
+    if (a.action !== st.action) { this.strike = null; return; }
+    const [w0, w1] = STRIKE_WIN[st.action] || [0.3, 0.7];
+    if (a.actionP < w0) return;
+    if (a.actionP > w1) { this.strike = null; return; }
+    const cap = this.game.weaponCapsule(this.rig, st.hit ? { hit: st.hit } : null);
+    for (const p of this.game.aiPlayers()) {
+      if (st.done.has(p.id) || Math.hypot(p.x - this.x, p.z - this.z) > 3) continue;
+      const rig = this.game.playerRig(p.id);
+      if (!rig) continue;
+      const part = capsuleHitsRig(cap.A, cap.B, cap.r, rig);
+      if (!part) continue;
+      st.done.add(p.id);
+      const mul = part === 'head' ? 1.4 : part === 'torso' ? 1 : 0.8;
+      this.game.hostDamagePlayer(p.id, Math.round(st.dmg * mul), this.x, this.z, 'neighbor');
+      this.game.hostFx('imp_' + st.mat, p.x, p.z);
+      this.hitT = 0;
+    }
+  }
+
+  /** Boarding up: a broken window that isn't boarded yet (only if he has the hammer). */
+  pickBoardWindow() {
+    const w = this.game.world;
+    const list = w.breakWins.map((win, i) => ({ win, i })).filter(({ win }) => w.windowNeedsBoards(win));
+    if (!list.length) return null;
+    list.sort((a, b) => Math.hypot(a.win.c - this.x, a.win.c - this.z) - Math.hypot(b.win.c - this.x, b.win.c - this.z));
+    return list[0].i;
+  }
+
   think(dt) {
     const g = this.game, w = g.world;
     this.useItem(dt);
+    // always looking: anyone on his property, in front of him, in sight
+    if (this.state !== 'chase' && this.state !== 'arm' && this.thinkT <= 0) {
+      this.thinkT = 0.25;
+      const seen = g.aiPlayers().find((p) => onProperty(p) && this.sees(p));
+      if (seen) { this.alert(seen); return; }
+    }
     switch (this.state) {
       case 'wander': {
         this.wanderT -= dt;
@@ -408,6 +562,14 @@ export class Intruder {
         if (this.planLock(dt)) break;
         if (this.timer > 2.5) {
           this.timer = 0;
+          // a broken window and he has the hammer: board it up. No hammer: go get it.
+          if (this.heldItem === 'hammer') {
+            const bw = this.pickBoardWindow();
+            if (bw !== null) { this.boardGoal = bw; this.state = 'board'; this.path = null; this.boardT = 0; break; }
+          } else if (this.pickBoardWindow() !== null && Math.random() < 0.5) {
+            const hammer = [...g.items.values()].find((it) => it.type === 'hammer' && w.roomAt(it.x, it.z, it.y));
+            if (hammer) { if (this.heldItem) this.dropItem(); this.itemGoal = hammer.id; this.state = 'getItem'; this.path = null; break; }
+          }
           if (!this.heldItem && Math.random() < 0.55) {
             const it = this.findItem();
             if (it) { this.itemGoal = it.id; this.state = 'getItem'; this.path = null; }
@@ -440,6 +602,82 @@ export class Intruder {
         }
         break;
       }
+      case 'board': {
+        const win = w.breakWins[this.boardGoal];
+        if (!win || this.heldItem !== 'hammer' || !w.windowNeedsBoards(win)) { this.state = 'wander'; this.boardGoal = null; break; }
+        const mid = (win.a0 + win.a1) / 2, sx = win.axis === 'x' ? mid : win.c + win.inSign * 0.65, sz = win.axis === 'x' ? win.c + win.inSign * 0.65 : mid;
+        if (this.navTo(sx, sz, this.def.walk * 1.3, dt, 99, 0.4, w.levelOf(win.base + 0.1))) {
+          this.stop();
+          this.face(win.axis === 'x' ? mid : win.c, win.axis === 'x' ? win.c : mid, dt, 12);
+          this.boardT += dt;
+          if (this.boardT > 0.9) {
+            // one board per few hammer blows
+            this.boardT = 0;
+            this.act('swing');
+            const pi = win.parts.findIndex((p) => p.kind === 'board' && p.broken);
+            if (pi >= 0 && Math.random() < 0.5) g.bcast({ e: 'wfix', w: this.boardGoal, p: pi });
+          }
+        }
+        break;
+      }
+      case 'arm': {
+        // to the tool room for a weapon first
+        const tgt = this.targetPlayer();
+        this.track(tgt);
+        let it = g.items.get(this.armGoal);
+        if (!it) { this.armGoal = this.pickWeapon(); it = g.items.get(this.armGoal); if (!it) { this.state = 'chase'; break; } }
+        if (Math.hypot(it.x - this.x, it.z - this.z) < 0.8 && Math.abs(it.y - this.y) < 1.2) {
+          this.stop();
+          if (this.heldItem) this.dropItem();
+          this.act('lift');
+          g.bcast({ e: 'idel', id: it.id });
+          this.heldItem = it.type;
+          this.state = 'chase'; this.path = null; this.cd = 0.3;
+        } else this.navTo(it.x, it.z, RUN, dt, 0.6, 0.5, w.levelOf(it.y));
+        break;
+      }
+      case 'chase': {
+        const tgt = this.targetPlayer();
+        if (!tgt) { this.giveUp(this.hitT < 4 ? SAY.got : undefined); break; } // knocked out (or left)
+        const vis = this.track(tgt);
+        const before = { x: this.x, z: this.z };
+        // he gives up once you're far enough off his property, or he's run far enough
+        if (offProperty(tgt) > 14 || this.chaseDist > 110 || this.lastSeenT > 14) { this.giveUp(); break; }
+        const d = Math.hypot(tgt.x - this.x, tgt.z - this.z);
+        const held = this.heldItem ? ITEMS[this.heldItem] : null;
+        const range = held && held.kind === 'melee' && held.hit ? Math.min(1.6, 0.75 + held.hit.len * 0.75) : 0.95;
+        if (vis && d < range && Math.abs((tgt.y || 0) - this.y) < 1) { this.strikeAt(tgt, dt); break; }
+        let goal = vis ? { x: tgt.x, z: tgt.z, y: tgt.y || 0 } : this.predicted || this.lastKnown;
+        if (this.runTo(goal.x, goal.z, goal.y, RUN, dt, vis ? range * 0.7 : 0.6) && !vis) {
+          if (!this.predicted) {
+            // lost you at the last spot he saw you: keep going the way you were heading
+            const vl = Math.hypot(this.lastVel.x, this.lastVel.z);
+            const k = vl > 0.3 ? Math.min(9, vl * 2.2) / vl : 0;
+            this.predicted = { x: this.lastKnown.x + this.lastVel.x * k, z: this.lastKnown.z + this.lastVel.z * k, y: this.lastKnown.y };
+            if (k === 0) { this.state = 'search'; this.timer = 0; }
+          } else { this.state = 'search'; this.timer = 0; }
+          this.path = null;
+        }
+        this.chaseDist += Math.hypot(this.x + (this.mvx || 0) - before.x, this.z + (this.mvz || 0) - before.z);
+        break;
+      }
+      case 'search': {
+        // look around for you before giving up
+        this.stop();
+        this.rot = wrapAngle(this.rot + dt * 2.2);
+        const tgt = this.targetPlayer();
+        if (this.track(tgt)) { this.state = 'chase'; this.path = null; break; }
+        if (this.timer > 3.5) this.giveUp();
+        break;
+      }
+      case 'return': {
+        // back home, then life as usual (random rooms and items, locking up)
+        if (!this.home) this.home = this.randomRoomPoint();
+        if (this.runTo(this.home.x, this.home.z, w.levels?.[this.home.level]?.base ?? 0, this.def.walk * 1.5, dt, 0.5) && w.roomAt(this.x, this.z, this.y)) {
+          this.state = 'wander'; this.wander = null; this.home = null; this.lockT = 1;
+        }
+        break;
+      }
       default: this.state = 'wander';
     }
   }
@@ -449,7 +687,7 @@ export class Intruder {
     this.path = null;
     this.tx = this.x; this.tz = this.z;
     if (this.dead) return;
-    this.state = 'wander'; this.target = null;
+    this.state = 'wander'; this.target = null; this.strike = null;
   }
 
   // ================= NETWORK =================
@@ -533,6 +771,7 @@ export class Intruder {
       L.intensity = 40;
     }
     animateRig(r, dt);
+    if (this.game.isHost && this.strike) this.checkStrike();
   }
 }
 

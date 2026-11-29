@@ -8,7 +8,7 @@ import { HOTBAR, BAG } from './ui.js';
 import { sfx, setAmbience } from './audio.js';
 import { speak, stopVoices } from './voice.js';
 import { clamp, damp, angDamp, rand, pick, circleRect } from './util.js';
-import { BREAKS_WINDOWS } from './windows.js';
+import { BREAKS_WINDOWS, BREAKS_BOARDS } from './windows.js';
 import { capsuleHitsRig, sphereHitsRig, startRagdoll, updateRagdoll, stopRagdoll, jointPositions, limbCapsules } from './physics.js';
 
 const PART_MUL = { head: 1.6, torso: 1.0, arm: 0.75, leg: 0.8 };
@@ -313,7 +313,16 @@ export class Game {
         const kind = this.world.breakWindowPart(e.w | 0, e.p | 0, +e.dx || 0, +e.dz || 0);
         const c = this.world.windowPartCenter(e.w | 0, e.p | 0);
         const d = c ? this.me.pos.distanceTo(c) : 0;
-        if (kind === 'glass') sfx.glass(d); else if (kind === 'post') sfx.snap(d);
+        if (kind === 'glass') sfx.glass(d); else if (kind) sfx.snap(d);
+        break;
+      }
+      case 'wfix': {
+        // the Neighbor nails a board on
+        if (!host) return;
+        if (this.world.repairWindowPart(e.w | 0, e.p | 0)) {
+          const c = this.world.windowPartCenter(e.w | 0, e.p | 0);
+          sfx.impact('wood', c ? this.me.pos.distanceTo(c) : 0);
+        }
         break;
       }
       case 'whitfx': {
@@ -449,7 +458,7 @@ export class Game {
     let kind = pick(HOUSE_KINDS);
     if (kind === this.lastKind && Math.random() < 0.6) kind = pick(HOUSE_KINDS);
     this.lastKind = kind;
-    const spec = { kind, floor: kind === 'duplex' ? (Math.random() < 0.5 ? 1 : 0) : 0, seed: Math.floor(Math.random() * 1e9), time: this.settings.time || 'sunset' };
+    const spec = { kind, floor: 0, seed: Math.floor(Math.random() * 1e9), time: this.settings.time || 'sunset' };
     this.wave = (this.wave || 0) + 1;
     this.phase = 'intro';
     this.phaseT = 7;
@@ -601,6 +610,7 @@ export class Game {
       case 'whit': {
         const win = w.breakWins[m.w | 0], part = win && win.parts[m.p | 0];
         if (!part || part.broken) return;
+        if (part.kind === 'board' && !BREAKS_BOARDS.has(m.t)) return;
         part.hp--;
         if (part.hp <= 0) this.bcast({ e: 'wbrk', w: m.w | 0, p: m.p | 0, dx: clamp(+m.dx || 0, -1, 1), dz: clamp(+m.dz || 0, -1, 1) });
         else this.bcast({ e: 'whitfx', w: m.w | 0, p: m.p | 0, from });
@@ -678,6 +688,15 @@ export class Game {
     const diff = Math.pow(Math.random(), 1.6);
     const { room, p } = this.pickSpawn();
     this.intruders.set(id, new Intruder(this, id, 'neighbor', p.x, p.z, rand(0, 6.28), diff, room.base ?? w.unitBase));
+    // the tool room: an axe, a chainsaw, a machete and a hammer
+    const tr = w.rooms.find((r) => r.id === 'storage');
+    if (tr) {
+      const nav = w.navs[tr.level || 0] || w.nav;
+      for (const type of ['axe', 'chainsaw', 'machete', 'hammer']) {
+        const q = nav.randomPointIn(tr.rect, 0.35);
+        this.hostSpawnItem(type, q.x, (tr.base ?? 0) + 0.02, q.z);
+      }
+    }
     // items for this house
     const inside = (s) => !!s.room;
     this.hostSpawnAtSpot('grenade', inside);
@@ -1197,8 +1216,9 @@ export class Game {
         sw.winHit = true;
         const c = this.world.windowPartCenter(h.w, h.p);
         const dx = c.x - me.pos.x, dz = c.z - me.pos.z, d = Math.hypot(dx, dz) || 1;
-        this.toHost({ a: 'whit', w: h.w, p: h.p, dx: +(dx / d).toFixed(2), dz: +(dz / d).toFixed(2) });
-        if (h.part.kind === 'post') sfx.impact('wood', 0);
+        // boards only give way to a hammer, axe, chainsaw or machete; anything else just thuds off them
+        if (h.part.kind !== 'board' || BREAKS_BOARDS.has(sw.type)) this.toHost({ a: 'whit', w: h.w, p: h.p, t: sw.type, dx: +(dx / d).toFixed(2), dz: +(dz / d).toFixed(2) });
+        if (h.part.kind !== 'glass') sfx.impact('wood', 0);
         this.shake = Math.max(this.shake, 0.12);
       }
     }

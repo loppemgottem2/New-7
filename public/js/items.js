@@ -13,6 +13,11 @@ export const ITEMS = {
   shovel: { name: 'Shovel', kind: 'melee', dmg: 42, range: 2.1, cd: 0.85, size: 'l', stack: 1, hit: { from: 0.1, len: 1.14, r: 0.11 }, knock: 0.55, mat: 'metal' },
   rake: { name: 'Rake', kind: 'melee', dmg: 22, range: 2.3, cd: 0.6, size: 'l', stack: 1, hit: { from: 0.15, len: 1.16, r: 0.12 }, knock: 0.15, mat: 'wood' },
   golf: { name: 'Golf Club', kind: 'melee', dmg: 34, range: 2.0, cd: 0.55, size: 'm', stack: 1, hit: { from: 0.1, len: 0.88, r: 0.05 }, knock: 0.35, mat: 'metal' },
+  // the tool room
+  axe: { name: 'Axe', kind: 'melee', dmg: 55, range: 2.0, cd: 0.9, size: 'l', stack: 1, hit: { from: 0.45, len: 0.78, r: 0.08 }, knock: 0.6, mat: 'blade' },
+  chainsaw: { name: 'Chainsaw', kind: 'melee', dmg: 65, range: 1.9, cd: 1.0, size: 'l', stack: 1, hit: { from: 0.12, len: 0.7, r: 0.06 }, knock: 0.4, mat: 'metal' },
+  machete: { name: 'Machete', kind: 'melee', dmg: 45, range: 1.8, cd: 0.5, size: 'm', stack: 1, hit: { from: 0.1, len: 0.62, r: 0.05 }, knock: 0.12, mat: 'blade' },
+  hammer: { name: 'Hammer', kind: 'melee', dmg: 28, range: 1.6, cd: 0.5, size: 'm', stack: 1, hit: { from: 0.18, len: 0.36, r: 0.06 }, knock: 0.25, mat: 'metal' },
   grenade: { name: 'Grenade', kind: 'throw', size: 's', stack: 3 },
   medkit: { name: 'First Aid Kit', kind: 'heal', heal: 50, size: 's', stack: 3 },
   soda: { name: 'Soda', kind: 'heal', heal: 15, size: 's', stack: 5 },
@@ -115,6 +120,48 @@ export function makeItemMesh(type) {
       head.rotation.x = 0.15;
       break;
     }
+    case 'axe': {
+      add(g, new THREE.CylinderGeometry(0.017, 0.021, 0.78, 10), wood, 0, 0.3, 0);
+      add(g, new THREE.BoxGeometry(0.03, 0.09, 0.09), mat('#6d737a', 0.35, 0.85), 0, 0.68, 0.03);
+      const bl = add(g, new THREE.BoxGeometry(0.02, 0.15, 0.05), mat('#d4d9de', 0.2, 0.9), 0, 0.68, 0.095);
+      bl.scale.set(1, 1, 1);
+      add(g, new THREE.BoxGeometry(0.035, 0.05, 0.04), mat('#6d737a', 0.35, 0.85), 0, 0.68, -0.035); // poll
+      break;
+    }
+    case 'chainsaw': {
+      const orange = mat('#e8731c', 0.5);
+      add(g, new THREE.BoxGeometry(0.1, 0.17, 0.26), orange, 0, 0.0, -0.02); // motor body around the grip
+      add(g, new THREE.BoxGeometry(0.11, 0.05, 0.12), dark, 0, 0.1, -0.06);
+      const handle = add(g, new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI), dark, 0, 0.06, 0.05);
+      handle.rotation.y = Math.PI / 2;
+      add(g, new THREE.BoxGeometry(0.014, 0.58, 0.07), mat('#9aa0a6', 0.3, 0.85), 0, 0.42, 0.02); // bar
+      add(g, new THREE.BoxGeometry(0.02, 0.6, 0.085), mat('#2b2b2b', 0.6, 0.5), 0, 0.42, 0.02); // chain
+      break;
+    }
+    case 'machete': {
+      const h = add(g, new THREE.CapsuleGeometry(0.016, 0.11, 4, 10), dark, 0, 0.0, 0);
+      h.scale.set(0.8, 1, 1.2);
+      add(g, new THREE.BoxGeometry(0.03, 0.012, 0.05), metal, 0, 0.07, 0.004);
+      const sh = new THREE.Shape();
+      sh.moveTo(-0.014, 0); sh.lineTo(-0.012, 0.5); sh.quadraticCurveTo(0.01, 0.56, 0.04, 0.5);
+      sh.quadraticCurveTo(0.045, 0.3, 0.032, 0.0); sh.lineTo(-0.014, 0);
+      const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.003, bevelEnabled: true, bevelThickness: 0.001, bevelSize: 0.001, bevelSegments: 1 });
+      bg.translate(0, 0, -0.0015);
+      const blade = new THREE.Mesh(bg, mat('#c9ced3', 0.25, 0.9));
+      blade.rotation.y = -Math.PI / 2;
+      blade.position.y = 0.075;
+      blade.castShadow = true;
+      g.add(blade);
+      break;
+    }
+    case 'hammer': {
+      add(g, new THREE.CylinderGeometry(0.014, 0.017, 0.34, 10), wood, 0, 0.13, 0);
+      add(g, new THREE.CylinderGeometry(0.019, 0.019, 0.1, 10), dark, 0, -0.01, 0);
+      const head = add(g, new THREE.BoxGeometry(0.03, 0.03, 0.12), mat('#5f656c', 0.35, 0.85), 0, 0.31, 0.0);
+      head.position.z = 0.01;
+      add(g, new THREE.CylinderGeometry(0.02, 0.02, 0.025, 10), mat('#5f656c', 0.35, 0.85), 0, 0.31, 0.07).rotation.x = Math.PI / 2; // face
+      break;
+    }
     case 'grenade': {
       const b = add(g, new THREE.SphereGeometry(0.045, 14, 10), mat('#4b5a2a', 0.6), 0, 0.045, 0);
       b.scale.y = 1.2;
@@ -159,7 +206,7 @@ export function makeItemMesh(type) {
 /** Build a model positioned to lie on the ground, origin at its bottom-center. */
 export function makeGroundItem(type) {
   const inner = makeItemMesh(type);
-  const long = ['broom', 'bat', 'shovel', 'rake', 'golf', 'knife', 'flashlight', 'pan'].includes(type);
+  const long = ['broom', 'bat', 'shovel', 'rake', 'golf', 'knife', 'flashlight', 'pan', 'axe', 'machete', 'hammer', 'chainsaw'].includes(type);
   if (long) inner.rotation.z = Math.PI / 2;
   if (type === 'pan') { inner.rotation.set(-Math.PI / 2, 0, 0); }
   const wrap = new THREE.Group();

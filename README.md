@@ -49,9 +49,6 @@ Every round you come home to one of these premade houses, picked at random:
 - **Medium house**: the original layout (living room, kitchen, hallway, two bedrooms, bathroom, storage room)
 - **Luxury mansion**: three stories joined by a spiral staircase, with candles, chandeliers, red carpets
   and antiques (parlor with fireplace, dining hall, library, master suite, ballroom with piano, study, attic)
-- **Duplex apartment**: a two-story building where your apartment is either upstairs (outside stairs)
-  or downstairs; the other apartment is empty and locked
-
 The Neighbor spawns once per house, in a random room, with a random difficulty (usually average or
 worse, sometimes tough). Take him down and you move to a new house. Get knocked out with other players
 still alive and you spectate with a flying camera until the next house. If you're the only player
@@ -62,12 +59,24 @@ evening sun coming through the windows.
 
 ### The Neighbor (100 health)
 
-Every house has exactly one intruder: **the Neighbor**, an old to middle-aged man in a brown sweater and jeans.
-It's his house. He walks from room to room, opens and closes doors and flips light switches at random,
-and keeps the front and back doors locked (now and then he unlocks one). He picks up items one at a time
-and uses them: he switches a flashlight on in the dark and off in the light, drinks sodas, uses a first aid
-kit when he's hurt, and takes practice swings with tools. For now he never attacks you. He drops whatever
-he's holding when he goes down.
+Every house has one intruder: **the Neighbor**, an old to middle-aged man in a brown sweater and jeans. It's his house.
+
+- **At home** he walks from room to room, opens and closes doors, flips light switches, keeps the front and back doors
+  locked, picks up items and uses them (flashlight in the dark, sodas, first aid kits). If a window is broken and he
+  has the hammer from the tool room, he nails boards over it.
+- **Vision**: he only sees what's in front of him (about 115 degrees), never through walls, and not far in the dark
+  unless you have a flashlight on.
+- **Spotted on his property** (the house or the yard): "I FOUND YOU!" He goes to the tool room for the best weapon he
+  can find (axe, chainsaw or machete; something else if those are gone), then chases you at your running speed. He
+  unlocks doors and follows you out of the house. Lose him and he runs to the last place he saw you, then on in the
+  direction you were heading, and looks around.
+- **Gives up** when you're far enough off his property, he's run far enough, or he's lost you: "GOOD JOB!" or
+  "NEXT TIME!", then goes home and back to normal. Knock you out and it's "BYE BYE NOW!".
+- **Blocks**: hit him from the front and he sometimes throws his arm up and takes only a third of the damage.
+
+### The tool room
+
+Every house has a Tool Room with an **axe**, a **chainsaw**, a **machete** and a **hammer**.
 
 ### Breaking in through a window
 
@@ -77,7 +86,10 @@ a pane; a post takes two hits to chop off. Each piece breaks into a few big chun
 the floor. Once there's a gap big enough to fit through (at least about 0.55 m wide and 0.75 m tall, from
 the sill up, for example two panes on one side plus the post between them), walk up to it, face it and
 press Jump to climb through. Higher windows work too if the sill is within jumping reach, like an upstairs
-duplex window from the outside stairs: hold Jump while you jump up to it.
+window you can reach from a porch or stairs: hold Jump while you jump up to it.
+
+Boards the Neighbor nails over a window block it completely. Only the hammer, axe, chainsaw or machete knock them off
+(three hits each); other tools just thud off them.
 
 ### Locked doors
 

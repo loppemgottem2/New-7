@@ -2174,7 +2174,7 @@ const MEDIUM = {
     ['hall', 'Hallway', -1.5, 1.5, -24, -12, 'wood', { x: -1.41, z: -13.0, nx: 1, nz: 0 }, [{ x: 1.0, z: -23.3 }, { x: -1.0, z: -16.5 }]],
     ['bed1', 'Master Bedroom', 1.5, 8, -17, -12, 'carpet', { x: 1.59, z: -13.55, nx: 1, nz: 0 }, [{ x: 7.4, z: -14.2 }, { x: 6.3, z: -16.4 }]],
     ['bath', 'Bathroom', 1.5, 5, -20.5, -17, 'bathTile', { x: 1.59, z: -17.8, nx: 1, nz: 0 }, [{ x: 3.7, z: -19.35 }, { x: 4.5, z: -19.3 }]],
-    ['storage', 'Storage Room', 5, 8, -20.5, -17, 'concrete', { x: 5.75, z: -17.09, nx: 0, nz: -1 }, [{ x: 6.4, z: -20.0 }, { x: 7.1, z: -18.2 }]],
+    ['storage', 'Tool Room', 5, 8, -20.5, -17, 'concrete', { x: 5.75, z: -17.09, nx: 0, nz: -1 }, [{ x: 6.4, z: -20.0 }, { x: 7.1, z: -18.2 }]],
     ['bed2', 'Kids Bedroom', 1.5, 8, -24, -20.5, 'carpet2', { x: 1.59, z: -21.35, nx: 1, nz: 0 }, [{ x: 7.4, z: -23.4 }, { x: 2.2, z: -23.5 }]],
   ],
   walls: [
@@ -2280,7 +2280,7 @@ const SMALL = {
     ['hall', 'Hallway', -0.6, 0.6, -21, -12, 'dirtyWood', { x: -0.51, z: -12.5, nx: 1, nz: 0 }, [{ x: 0, z: -16.5 }]],
     ['bed1', 'Bedroom', 0.6, 5.5, -16, -12, 'carpet', { x: 0.69, z: -13.2, nx: 1, nz: 0 }, [{ x: 5.0, z: -15.5 }, { x: 1.2, z: -15.6 }]],
     ['bath', 'Bathroom', 0.6, 3.3, -19, -16, 'bathTile', { x: 0.69, z: -16.6, nx: 1, nz: 0 }, [{ x: 2.85, z: -18.45 }]],
-    ['storage', 'Closet', 3.3, 5.5, -19, -16, 'concrete', { x: 3.65, z: -16.09, nx: 0, nz: -1 }, [{ x: 4.9, z: -18.5 }, { x: 3.8, z: -18.5 }]],
+    ['storage', 'Tool Room', 3.3, 5.5, -19, -16, 'concrete', { x: 3.65, z: -16.09, nx: 0, nz: -1 }, [{ x: 4.9, z: -18.5 }, { x: 3.8, z: -18.5 }]],
     ['laundry', 'Laundry Room', 0.6, 5.5, -21, -19, 'concrete', { x: 0.69, z: -19.3, nx: 1, nz: 0 }, [{ x: 5.05, z: -19.55 }]],
   ],
   walls: [
@@ -2470,7 +2470,7 @@ const LARGE = {
         ['bath', 'Master Bath', -9, -2.5, -26, -19, 'bathTile', { x: -2.59, z: -23.0, nx: -1, nz: 0 }, [{ x: -8.4, z: -25.4 }, { x: -3.2, z: -21.5 }]],
         ['bed2', 'Guest Suite', 2.5, 9, -19, -12, 'carpet2', { x: 2.59, z: -13.0, nx: 1, nz: 0 }, [{ x: 8.4, z: -18.4 }, { x: 3.2, z: -18.4 }]],
         ['bath2', 'Guest Bath', 2.5, 6, -26, -19, 'bathTile', { x: 2.59, z: -23.0, nx: 1, nz: 0 }, [{ x: 3.2, z: -21.0 }]],
-        ['storage', 'Linen Closet', 6, 9, -26, -19, 'concrete', { x: 6.6, z: -19.09, nx: 0, nz: -1 }, [{ x: 8.4, z: -25.4 }, { x: 6.6, z: -25.4 }]],
+        ['storage', 'Tool Room', 6, 9, -26, -19, 'concrete', { x: 6.6, z: -19.09, nx: 0, nz: -1 }, [{ x: 8.4, z: -25.4 }, { x: 6.6, z: -25.4 }]],
       ],
       walls: [
         { axis: 'x', c: -12, a0: -9.1, a1: 9.1, ext: 1, open: [win(-7.5, -4.5), win(-1, 1), win(4.5, 7.5)] },
@@ -2592,6 +2592,6 @@ const LARGE = {
 };
 
 const LAYOUTS = { small: SMALL, medium: MEDIUM, large: LARGE };
-export const HOUSE_KINDS = ['small', 'medium', 'large', 'duplex'];
+export const HOUSE_KINDS = ['small', 'medium', 'large'];
 
 export { clamp };

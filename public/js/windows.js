@@ -11,6 +11,8 @@ const MAX_DEBRIS = 140;
 
 /** Tools that can break windows: anything metal or hard wood (not fists or the soft broom). */
 export const BREAKS_WINDOWS = new Set(['wood', 'pan', 'metal', 'blade']);
+/** Boards nailed over a window only come off with a proper tool. */
+export const BREAKS_BOARDS = new Set(['hammer', 'axe', 'chainsaw', 'machete']);
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -40,9 +42,22 @@ export function buildBreakableWindow(world, axis, c, o, glassMat, postMat) {
   for (const [along, y, w, h, dir] of posts) {
     const m = at(along, y, w, h, 0.04, postMat);
     m.castShadow = false;
-    parts.push({ kind: 'post', mesh: m, len: dir === 'v' ? h : w, dir, hp: 2, broken: false });
+    parts.push({ kind: 'post', mesh: m, len: dir === 'v' ? h : w, dir, th: 0.04, dp: 0.04, hp: 2, broken: false });
   }
-  world.breakWins.push({ axis, c, a0: o.a0, a1: o.a1, y0: o.y0, y1: o.y1, base: world.yb, parts, glassMat, postMat });
+  // which side is inside the house (the Neighbor boards windows up from in there)
+  const probe = (s) => (axis === 'x' ? world.isInside(mid, c + s * 0.4) : world.isInside(c + s * 0.4, mid));
+  const inSign = probe(-1) ? -1 : probe(1) ? 1 : -1;
+  // three boards he can nail across the inside once it's broken (not there to begin with)
+  const wood = world.boardMat || (world.boardMat = new THREE.MeshStandardMaterial({ color: '#8a6a44', roughness: 0.85 }));
+  for (const f of [0.22, 0.52, 0.82]) {
+    const bl = len + 0.24;
+    const m = at(mid, o.y0 + H * f, bl, 0.14, 0.025, wood);
+    if (axis === 'x') m.position.z += inSign * 0.075; else m.position.x += inSign * 0.075;
+    m.rotation[axis === 'x' ? 'z' : 'x'] = (Math.random() - 0.5) * 0.16;
+    m.visible = false;
+    parts.push({ kind: 'board', mesh: m, len: bl, dir: 'h', th: 0.14, dp: 0.025, hp: 3, broken: true });
+  }
+  world.breakWins.push({ axis, c, a0: o.a0, a1: o.a1, y0: o.y0, y1: o.y1, base: world.yb, parts, glassMat, postMat, inSign });
 }
 
 export const windowMethods = {
@@ -90,12 +105,26 @@ export const windowMethods = {
       const n = win.axis === 'x' ? { x: 0, z: Math.sign(dz) || 1 } : { x: Math.sign(dx) || 1, z: 0 };
       const baseQ = new THREE.Quaternion().setFromEuler(_e.set(0, win.axis === 'x' ? 0 : -Math.PI / 2, 0));
       if (p.kind === 'glass') this.shatterPane(win, p, center, baseQ, n);
-      else this.splitPost(win, p, center, baseQ, n);
+      else this.splitPost(win, p, center, baseQ, n, p.kind === 'board' ? 'flat' : null);
     }
     return p.kind;
   },
 
-  isWindowOpen(win) { return win.parts.every((p) => p.broken); },
+  /** Put a part back (the Neighbor nailing a board on). */
+  repairWindowPart(wi, pi) {
+    const p = this.breakWins[wi]?.parts[pi];
+    if (!p || !p.broken) return null;
+    p.broken = false;
+    p.hp = p.kind === 'board' ? 3 : p.kind === 'post' ? 2 : 1;
+    p.mesh.visible = true;
+    p.box = null;
+    return p.kind;
+  },
+
+  /** Broken somewhere and not fully boarded up yet. */
+  windowNeedsBoards(win) {
+    return win.parts.some((p) => p.kind !== 'board' && p.broken) && win.parts.some((p) => p.kind === 'board' && p.broken);
+  },
 
   windowStates() {
     return this.breakWins.map((w) => w.parts.reduce((m, p, i) => (p.broken ? m | (1 << i) : m), 0));
@@ -105,7 +134,7 @@ export const windowMethods = {
     states.forEach((mask, wi) => {
       const win = this.breakWins[wi];
       if (!win) return;
-      win.parts.forEach((p, pi) => { if (mask & (1 << pi)) this.breakWindowPart(wi, pi, 0, 0, false); });
+      win.parts.forEach((p, pi) => { if (mask & (1 << pi)) this.breakWindowPart(wi, pi, 0, 0, false); else this.repairWindowPart(wi, pi); });
     });
   },
 
@@ -134,7 +163,7 @@ export const windowMethods = {
     }
   },
 
-  splitPost(win, p, center, baseQ, n) {
+  splitPost(win, p, center, baseQ, n, rest = null) {
     // 2-3 chunks of the post, cut at random points (never tiny)
     const L = p.len, cuts = [];
     const count = Math.random() < 0.55 ? 2 : 3;
@@ -146,9 +175,10 @@ export const windowMethods = {
     const edges = [0, ...cuts, L];
     for (let i = 0; i < edges.length - 1; i++) {
       const s0 = edges[i], s1 = edges[i + 1], seg = s1 - s0, m = (s0 + s1) / 2 - L / 2;
-      const geo = p.dir === 'v' ? new THREE.BoxGeometry(0.04, seg - 0.005, 0.04) : new THREE.BoxGeometry(seg - 0.005, 0.04, 0.04);
+      const th = p.th || 0.04, dp = p.dp || 0.04;
+      const geo = p.dir === 'v' ? new THREE.BoxGeometry(th, seg - 0.005, dp) : new THREE.BoxGeometry(seg - 0.005, th, dp);
       const off = (p.dir === 'v' ? new THREE.Vector3(0, m, 0) : new THREE.Vector3(m, 0, 0)).applyQuaternion(baseQ);
-      this.addChunk(geo, p.mesh.material, center.clone().add(off), baseQ, n, p.dir === 'v' ? 'postV' : 'postH', 0.02, Math.min(0.15, seg / 2));
+      this.addChunk(geo, p.mesh.material, center.clone().add(off), baseQ, n, rest || (p.dir === 'v' ? 'postV' : 'postH'), rest === 'flat' ? dp / 2 : th / 2, Math.min(0.15, seg / 2));
     }
   },
 
@@ -234,6 +264,8 @@ export const windowMethods = {
    * posts: 4 upper vertical, 5 lower vertical, 6 left horizontal, 7 right horizontal.
    */
   windowGaps(win) {
+    // nailed-on boards block the whole window until they're knocked off
+    if (win.parts.some((p) => p.kind === 'board' && !p.broken)) return [];
     const b = (...ids) => ids.every((i) => win.parts[i].broken);
     const mid = (win.a0 + win.a1) / 2, H = win.y1 - win.y0;
     const cands = [
