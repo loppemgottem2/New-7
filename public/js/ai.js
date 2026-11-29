@@ -1,6 +1,7 @@
 // The Neighbor: the one intruder per house.
 // He walks around the house, opens and closes doors and flips light switches at random, picks up items,
-// and uses healing items on himself. He doesn't attack yet.
+// and uses them: flashlight on in the dark, sodas and first aid kits on himself, practice swings with tools.
+// He doesn't attack yet.
 // The host runs hostUpdate(); every client renders via renderUpdate().
 import { buildHumanoid, INTRUDER_LOOKS, animateRig, startAction, setHeld, flashRig, disposeRig } from './character.js';
 import { makeItemMesh, ITEMS } from './items.js';
@@ -34,7 +35,7 @@ export class Intruder {
     this.wander = null; this.wanderT = 0;
     this.stuckT = 0; this.lastPos = { x, z };
     this.downT = 0;
-    this.heldItem = null; this.itemGoal = null;
+    this.heldItem = null; this.itemGoal = null; this.lit = false; this.useT = rand(8, 16);
     // net interpolation targets
     this.tx = x; this.tz = z; this.ty = y; this.trot = rot;
     this.rig = buildHumanoid(INTRUDER_LOOKS.neighbor);
@@ -326,8 +327,9 @@ export class Intruder {
     if (!this.heldItem) return;
     const w = this.game.world;
     const y = w.groundAt(this.x, this.z, 0.2, this.y + 0.3);
-    this.game.hostSpawnItem(this.heldItem, this.x + Math.sin(this.rot) * 0.4, y + 0.02, this.z + Math.cos(this.rot) * 0.4);
+    this.game.hostSpawnItem(this.heldItem, this.x + Math.sin(this.rot) * 0.4, y + 0.02, this.z + Math.cos(this.rot) * 0.4, { lit: this.heldItem === 'flashlight' && this.lit });
     this.heldItem = null;
+    this.lit = false;
   }
 
   /** The nearest item he can see inside the house. */
@@ -360,15 +362,44 @@ export class Intruder {
     return true;
   }
 
+  /** Use whatever he's holding, the way it's meant to be used. */
+  useItem(dt) {
+    const w = this.game.world;
+    const held = this.heldItem ? ITEMS[this.heldItem] : null;
+    if (!held) { this.lit = false; return; }
+    this.useT -= dt;
+    if (held.kind === 'light') {
+      // flashlight: on in the dark, off once the room is lit (checked now and then, not every frame)
+      if (this.useT <= 0) {
+        this.useT = rand(0.6, 1.4);
+        const dark = w.isDark(this.x, this.z, this.y) || !w.roomAt(this.x, this.z, this.y);
+        if (dark !== this.lit && Math.random() < 0.8) this.lit = dark;
+      }
+      return;
+    }
+    this.lit = false;
+    if (this.cd > 0) return;
+    if (held.kind === 'heal') {
+      // a first aid kit when he's hurt; a soda when he's a bit hurt, or now and then just because
+      const want = held.heal >= 40 ? this.hp < 60 : this.hp < 90 || this.useT <= 0;
+      if (want) {
+        this.act('use'); this.cd = 1.2;
+        this.hp = Math.min(100, this.hp + held.heal);
+        this.heldItem = null;
+        this.useT = rand(8, 16);
+      }
+      return;
+    }
+    if (held.kind === 'melee' && this.useT <= 0 && this.moveSpeed < 0.3) {
+      // a practice swing (it doesn't hit anyone)
+      this.useT = rand(10, 22);
+      this.act('swing'); this.cd = held.cd + 0.5;
+    }
+  }
+
   think(dt) {
     const g = this.game, w = g.world;
-    // patch himself up when hurt
-    const held = this.heldItem ? ITEMS[this.heldItem] : null;
-    if (held && held.kind === 'heal' && this.hp < 60 && this.cd <= 0) {
-      this.act('use'); this.cd = 1.2;
-      this.hp = Math.min(100, this.hp + held.heal);
-      this.heldItem = null;
-    }
+    this.useItem(dt);
     switch (this.state) {
       case 'wander': {
         this.wanderT -= dt;
@@ -425,6 +456,7 @@ export class Intruder {
   snap() {
     let flags = 0;
     if (this.dead) flags |= 8;
+    if (this.lit) flags |= 2;
     return [this.id, Math.max(0, TYPE_CODES.indexOf(this.type)), +this.x.toFixed(2), +this.z.toFixed(2), +this.y.toFixed(2), +this.rot.toFixed(2),
       Math.round(this.hp), flags, this.actionSeq, ACTIONS.indexOf(this.actionName), +this.animSpeed.toFixed(1), this.heldItem || ''];
   }
@@ -435,6 +467,7 @@ export class Intruder {
     this.hp = s[6];
     const f = s[7];
     this.dead = !!(f & 8);
+    this.lit = !!(f & 2);
     this.netSpeed = s[10];
     if (this.dead && !(this.rig.rag && this.rig.rag.active) && !this.ragDone) { this.ragDone = true; this.startRag(0, 0.5, 0, -1, 'torso'); }
     this.heldItem = s[11] || null;
@@ -492,6 +525,13 @@ export class Intruder {
     const want = this.dead ? null : this.heldItem;
     if (r.heldType !== want) setHeld(r, want, makeItemMesh);
     a.hold = !!want;
+    if (this.lit && want === 'flashlight') {
+      // his flashlight beam, from the hand, pointing where he faces (a little down)
+      const L = this.game.world.npcLight;
+      r.handR.getWorldPosition(L.position);
+      L.target.position.set(L.position.x + Math.sin(this.rot) * 8, L.position.y - 1.6, L.position.z + Math.cos(this.rot) * 8);
+      L.intensity = 40;
+    }
     animateRig(r, dt);
   }
 }

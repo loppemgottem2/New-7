@@ -238,6 +238,9 @@ export class World {
     // a thrown/dropped flashlight that's still switched on
     this.dropLight = new THREE.SpotLight('#fff3d6', 0, 16, 0.45, 0.5, 1.4);
     scene.add(this.dropLight, this.dropLight.target);
+    // the Neighbor's flashlight
+    this.npcLight = new THREE.SpotLight('#fff3d6', 0, 18, 0.42, 0.45, 1.4);
+    scene.add(this.npcLight, this.npcLight.target);
     this.flashT = 0;
     this.buildHouse({ kind: 'medium', floor: 0, seed: 1 });
   }

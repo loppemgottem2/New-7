@@ -229,26 +229,47 @@ export const windowMethods = {
   },
 
   /**
-   * Standing at a fully broken window, facing it, on its floor: where the climb goes.
-   * Returns null when there's no window to climb through.
+   * The biggest gap in a window that a person can squeeze through (at least 0.55 m wide and 0.75 m
+   * tall, starting at the sill), or null. Panes: 0 left-bottom, 1 left-top, 2 right-bottom, 3 right-top;
+   * posts: 4 upper vertical, 5 lower vertical, 6 left horizontal, 7 right horizontal.
+   */
+  windowGaps(win) {
+    const b = (...ids) => ids.every((i) => win.parts[i].broken);
+    const mid = (win.a0 + win.a1) / 2, H = win.y1 - win.y0;
+    const cands = [
+      [b(0, 1, 2, 3, 4, 5, 6, 7), win.a0, win.a1, H],
+      [b(0, 1, 6), win.a0, mid, H],
+      [b(2, 3, 7), mid, win.a1, H],
+      [b(0, 2, 5), win.a0, win.a1, H / 2],
+      [b(0), win.a0, mid, H / 2],
+      [b(2), mid, win.a1, H / 2],
+    ];
+    return cands.filter(([ok, a0, a1, h]) => ok && a1 - a0 >= 0.55 && h >= 0.75).map(([, a0, a1, h]) => ({ a0, a1, h }));
+  },
+
+  /**
+   * Standing (or jumping) at a window with a big enough gap, facing it: where the climb goes. Works from
+   * below too, as long as the sill is within jumping reach (an upstairs window from the outside stairs).
    */
   climbTarget(pos, dir) {
     for (const win of this.breakWins) {
-      if (!this.isWindowOpen(win) || Math.abs(pos.y - win.base) > 0.45) continue;
+      const sill = win.base + win.y0;
+      if (pos.y < sill - 1.6 || pos.y > sill + 0.3) continue;
       const along = win.axis === 'x' ? pos.x : pos.z, across = win.axis === 'x' ? pos.z : pos.x;
-      if (along < win.a0 + 0.12 || along > win.a1 - 0.12) continue;
       const off = across - win.c;
       if (Math.abs(off) > 0.9) continue;
       const s = Math.sign(off) || 1;
       const hl = Math.hypot(dir.x, dir.z) || 1;
       const facing = ((win.axis === 'x' ? dir.z : dir.x) / hl) * -s;
       if (facing < 0.25) continue;
-      const a = Math.min(win.a1 - 0.25, Math.max(win.a0 + 0.25, along));
+      const gap = this.windowGaps(win).find((g) => along > g.a0 - 0.15 && along < g.a1 + 0.15);
+      if (!gap) continue;
+      const a = gap.a1 - gap.a0 > 0.5 ? Math.min(gap.a1 - 0.25, Math.max(gap.a0 + 0.25, along)) : (gap.a0 + gap.a1) / 2;
       const tc = win.c - s * 0.6;
       const tx = win.axis === 'x' ? a : tc, tz = win.axis === 'x' ? tc : a;
-      const ty = this.groundAt(tx, tz, 0.3, win.base + 0.5);
+      const ty = this.groundAt(tx, tz, 0.3, sill - 0.3);
       const mx = win.axis === 'x' ? a : win.c, mz = win.axis === 'x' ? win.c : a;
-      return { to: { x: tx, y: ty, z: tz }, mid: { x: mx, z: mz }, sill: win.base + win.y0 };
+      return { to: { x: tx, y: ty, z: tz }, mid: { x: mx, z: mz }, sill };
     }
     return null;
   },

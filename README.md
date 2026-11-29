@@ -65,7 +65,8 @@ evening sun coming through the windows.
 Every house has exactly one intruder: **the Neighbor**, an old to middle-aged man in a brown sweater and jeans.
 It's his house. He walks from room to room, opens and closes doors and flips light switches at random,
 and keeps the front and back doors locked (now and then he unlocks one). He picks up items one at a time
-and uses healing items on himself. For now he never attacks you. He drops whatever
+and uses them: he switches a flashlight on in the dark and off in the light, drinks sodas, uses a first aid
+kit when he's hurt, and takes practice swings with tools. For now he never attacks you. He drops whatever
 he's holding when he goes down.
 
 ### Breaking in through a window
@@ -73,7 +74,10 @@ he's holding when he goes down.
 Every window has four glass panes and four frame posts. Swing a hard tool at them (metal or hard wood:
 bat, shovel, golf club, rake, frying pan, kitchen knife; not your fists or the broom). One swing smashes
 a pane; a post takes two hits to chop off. Each piece breaks into a few big chunks that fall and land on
-the floor. Once every pane and post is gone, walk up to the window, face it and press Jump to climb through.
+the floor. Once there's a gap big enough to fit through (at least about 0.55 m wide and 0.75 m tall, from
+the sill up, for example two panes on one side plus the post between them), walk up to it, face it and
+press Jump to climb through. Higher windows work too if the sill is within jumping reach, like an upstairs
+duplex window from the outside stairs: hold Jump while you jump up to it.
 
 ### Locked doors
 

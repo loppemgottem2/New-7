@@ -1296,7 +1296,8 @@ export class Game {
 
     // climbing through a broken window
     if (me.climb) { this.updateClimb(dt); return; }
-    if (inp.jump && me.grounded) {
+    // press Jump at a window gap, or hold it while jumping up to one (an upstairs window from the stairs)
+    if ((inp.jump && me.grounded) || (!me.grounded && inp.jumpHeld)) {
       const c = this.world.climbTarget(me.pos, this.camDir(_v));
       if (c) {
         me.climb = { t: 0, dur: 1.0, from: { x: me.pos.x, y: me.pos.y, z: me.pos.z }, ...c, crouch: me.crouch };
@@ -1741,6 +1742,7 @@ export class Game {
       this.hbT -= dt;
       if (this.hbT <= 0) this.sendHeartbeat();
     }
+    this.world.npcLight.intensity = 0;
     for (const i of this.intruders.values()) i.renderUpdate(dt);
     // furniture visuals (carried pieces sit in the carrier's raised hands)
     for (const f of this.world.furniture) {
