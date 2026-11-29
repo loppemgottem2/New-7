@@ -602,7 +602,7 @@ export class Game {
       case 'hit': {
         const i = this.intruders.get(m.id);
         if (!i || !i.alive) return;
-        const dmg = clamp(+m.dmg || 0, 0, 80);
+        const dmg = clamp(+m.dmg || 0, 0, 200);
         i.damage(dmg, from, +m.x || 0, +m.z || 0, { ix: +m.ix || 0, iz: +m.iz || 0, part: m.part, knock: clamp(+m.knock || 0, 0, 1), len: clamp(+m.len || 0, 0, 1.5) });
         if (this.online) this.bcast({ e: 'fx', k: 'imp_' + (m.mat || 'fist'), x: +i.x.toFixed(1), z: +i.z.toFixed(1), from });
         break;
@@ -818,7 +818,7 @@ export class Game {
           const hitLimb = rig ? sphereHitsRig(new THREE.Vector3(f.x, f.y + sh.lift, f.z), Math.max(sh.rad, sh.height * 0.45) * 0.85, rig)
             : (d < sh.rad + 0.34 && f.y < pl.y + 1.8 && f.y + sh.height > pl.y + 0.1);
           if (hitLimb) {
-            const dmg = clamp(f.mass * spd * 0.33, 6, 55);
+            const dmg = clamp(f.mass * spd * 0.45, 8, 80);
             this.hostDamagePlayer(pl.id, dmg, f.x, f.z, 'furniture');
             this.hostFx('crash', f.x, f.z);
             f.hit = true;
@@ -1599,7 +1599,7 @@ export class Game {
           if (!i.alive || Math.hypot(i.x - g.x, i.z - g.z) > 1.5) continue;
           const part = sphereHitsRig(_v.set(g.x, g.y, g.z), def.hit ? 0.12 : 0.09, i.rig);
           if (!part) continue;
-          const dmg = Math.round((def.kind === 'melee' ? def.dmg * 0.85 : def.kind === 'throw' ? 12 : 7) * (part === 'head' ? 1.4 : 1));
+          const dmg = Math.round((def.kind === 'melee' ? def.dmg * 0.85 : def.kind === 'throw' ? 15 : 10) * (part === 'head' ? 1.4 : 1));
           const dl = Math.hypot(g.vx, g.vz) || 1;
           i.damage(dmg, g.owner, g.x - g.vx / dl, g.z - g.vz / dl, { ix: g.vx / dl, iz: g.vz / dl, part, knock: def.knock || 0.1 });
           this.hostFx('imp_' + (def.mat || 'fist'), i.x, i.z);
@@ -1636,7 +1636,7 @@ export class Game {
     this.shake = Math.min(1.2, this.shake + Math.max(0, 1.2 - d / 12));
     if (this.settings.vibrate && navigator.vibrate && d < 15) { try { navigator.vibrate(200); } catch { /* */ } }
     if (!me.dead && d < R && !w.losBlocked(e.x, e.z, me.pos.x, me.pos.z, 0.6, e.y)) {
-      this.applyDamage({ a: Math.round(60 * (1 - d / R)), x: e.x, z: e.z, s: 'grenade' });
+      this.applyDamage({ a: Math.round(140 * Math.pow(1 - d / R, 0.7)), x: e.x, z: e.z, s: 'grenade' });
     }
     if (this.isHost) {
       for (const i of this.intruders.values()) {

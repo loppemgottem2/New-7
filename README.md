@@ -74,6 +74,22 @@ Every house has one intruder: **the Neighbor**, an old to middle-aged man in a b
   "NEXT TIME!", then goes home and back to normal. Knock you out and it's "BYE BYE NOW!".
 - **Blocks**: hit him from the front and he sometimes throws his arm up and takes only a third of the damage.
 
+### Damage
+
+Everyone has 100 health. Damage per hit (head hits do 1.6x, arms and legs less):
+
+| Weapon | Damage | | Weapon | Damage |
+| --- | --- | --- | --- | --- |
+| Chainsaw | 95 | | Golf Club | 50 |
+| Axe | 85 | | Hammer | 50 |
+| Machete | 70 | | Frying Pan | 45 |
+| Shovel | 60 | | Rake | 30 |
+| Baseball Bat | 55 | | Broom | 12 |
+| Kitchen Knife | 55 | | Fists | 10 |
+
+A grenade does up to 140 to you (175 to the Neighbor) up close, flying furniture up to 80. The Neighbor hits nearly as
+hard as you do with the same weapon.
+
 ### The tool room
 
 Every house has a Tool Room with an **axe**, a **chainsaw**, a **machete** and a **hammer**.

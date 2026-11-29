@@ -453,7 +453,7 @@ export class Intruder {
     this.chaseDist = 0; this.predicted = null; this.path = null; this.lockGoal = null; this.boardGoal = null;
     this.game.hostFx('alert', this.x, this.z);
     const held = this.heldItem ? ITEMS[this.heldItem] : null;
-    if (held && held.kind === 'melee' && held.dmg >= 40) { this.state = 'chase'; return; }
+    if (held && held.kind === 'melee' && held.dmg >= 60) { this.state = 'chase'; return; }
     this.armGoal = this.pickWeapon();
     this.state = this.armGoal ? 'arm' : 'chase';
   }
@@ -462,11 +462,11 @@ export class Intruder {
   pickWeapon() {
     const g = this.game, w = g.world;
     const melee = [...g.items.values()].filter((it) => ITEMS[it.type]?.kind === 'melee' && !(it.container && !w.isContainerOpen(it.container)) && w.roomAt(it.x, it.z, it.y));
-    const tool = melee.filter((it) => w.roomAt(it.x, it.z, it.y)?.id === 'storage' && ITEMS[it.type].dmg >= 40);
+    const tool = melee.filter((it) => w.roomAt(it.x, it.z, it.y)?.id === 'storage' && ITEMS[it.type].dmg >= 60);
     const pool = tool.length ? tool : melee.filter((it) => ITEMS[it.type].dmg >= 30);
     if (!pool.length) return null;
     const best = Math.max(...pool.map((it) => ITEMS[it.type].dmg));
-    const top = pool.filter((it) => ITEMS[it.type].dmg >= best - 20);
+    const top = pool.filter((it) => ITEMS[it.type].dmg >= best - 30);
     return top[Math.floor(Math.random() * top.length)].id;
   }
 
@@ -510,7 +510,7 @@ export class Intruder {
     const action = wpn === FIST ? 'punch' : 'swing';
     this.act(action);
     this.cd = (wpn.cd || 0.5) + 0.35 + (1 - this.diff) * 0.4;
-    this.strike = { action, dmg: Math.round(wpn.dmg * (0.55 + this.diff * 0.25)), hit: wpn.hit || null, mat: wpn.mat || 'fist', done: new Set() };
+    this.strike = { action, dmg: Math.round(wpn.dmg * (0.85 + this.diff * 0.15)), hit: wpn.hit || null, mat: wpn.mat || 'fist', done: new Set() };
   }
 
   /** Host: his swing has to actually touch one of your limbs. */
