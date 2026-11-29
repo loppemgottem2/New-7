@@ -7,7 +7,7 @@ import { circleRect, circleOverlapsRect, segRectT, pointInRect, clamp } from './
 import { buildBreakableWindow, windowMethods } from './windows.js';
 
 // Current house footprint (updated whenever a new house is built)
-export const HOUSE = { x0: -8, x1: 8, z0: -24, z1: -12, wallH: 2.8, top: 2.8, kind: 'medium', floor: 0, duplex: false, name: 'Medium house' };
+export const HOUSE = { x0: -8, x1: 8, z0: -24, z1: -12, wallH: 2.8, top: 2.8, kind: 'medium', name: 'Medium house' };
 export const PLAYER_SPAWN = { x: 0, z: -4.6, yaw: Math.PI };
 export const FLOOR_H = 3.0;
 const SUN_H = (() => { const x = -0.55, z = 0.78, l = Math.hypot(x, z); return { x: x / l, z: z / l }; })();
@@ -242,7 +242,7 @@ export class World {
     this.npcLight = new THREE.SpotLight('#fff3d6', 0, 18, 0.42, 0.45, 1.4);
     scene.add(this.npcLight, this.npcLight.target);
     this.flashT = 0;
-    this.buildHouse({ kind: 'medium', floor: 0, seed: 1 });
+    this.buildHouse({ kind: 'medium', seed: 1 });
   }
 
   // ---------------- helpers
@@ -608,7 +608,7 @@ export class World {
 
   // ---------------- the player's house
   // =====================================================================
-  // HOUSES: a premade layout is picked each round (small / medium / large / duplex)
+  // HOUSES: a premade layout is picked each round (small / medium / large)
   clearHouse() {
     this.clearDebris();
     this.breakWins = [];
@@ -643,10 +643,8 @@ export class World {
 
   buildHouse(spec) {
     this.clearHouse();
-    const duplex = spec.kind === 'duplex';
-    const L = LAYOUTS[duplex ? 'medium' : spec.kind] || LAYOUTS.medium;
-    const floor = duplex && spec.floor ? 1 : 0;
-    this.houseSpec = { kind: duplex ? 'duplex' : L.kind, floor, seed: spec.seed | 0 };
+    const L = LAYOUTS[spec.kind] || LAYOUTS.medium;
+    this.houseSpec = { kind: L.kind, seed: spec.seed | 0 };
     // deterministic decoration randomness so every player builds the same house
     const orig = Math.random;
     let seed = (spec.seed >>> 0) || 1;
@@ -660,12 +658,12 @@ export class World {
     try {
       this.inHouse = true;
       this.layout = L;
-      this.unitBase = floor * FLOOR_H;
+      this.unitBase = 0;
       Object.assign(HOUSE, {
-        x0: L.x0, x1: L.x1, z0: L.z0, z1: L.z1, wallH: L.wallH, kind: this.houseSpec.kind, floor, duplex,
-        top: duplex ? FLOOR_H + L.wallH : L.uppers ? L.uppers[L.uppers.length - 1].base + L.wallH : L.wallH,
-        stories: L.uppers ? L.uppers.length + 1 : duplex ? 2 : 1,
-        name: duplex ? (floor ? 'Duplex apartment (upstairs)' : 'Duplex apartment (downstairs)') : L.name,
+        x0: L.x0, x1: L.x1, z0: L.z0, z1: L.z1, wallH: L.wallH, kind: this.houseSpec.kind,
+        top: L.uppers ? L.uppers[L.uppers.length - 1].base + L.wallH : L.wallH,
+        stories: L.uppers ? L.uppers.length + 1 : 1,
+        name: L.name,
       });
       this.hroot = new THREE.Group();
       this.scene.add(this.hroot);
@@ -682,7 +680,7 @@ export class World {
       this.cur = this.uroot; this.yb = this.unitBase; this.unitBuild = true;
       this.levels = [{ base: this.unitBase, wallH: L.wallH }];
       this.hole = L.hole || null;
-      this.buildUnit({ ...L, slabTo: L.uppers ? L.uppers[0].base : 0 }, true, duplex && floor === 0, 0, !!L.uppers);
+      this.buildUnit({ ...L, slabTo: L.uppers ? L.uppers[0].base : 0 }, true, 0, !!L.uppers);
       L.furnish(this);
       this.buildDoors(L.doors);
       const ups = L.uppers || [];
@@ -695,28 +693,17 @@ export class World {
         this.cur = ug; this.yb = U.base;
         this.levels.push({ base: U.base, wallH: U.wallH });
         const next = ups[k + 1];
-        this.buildUnit({ ...L, ...U, x0: L.x0, x1: L.x1, z0: L.z0, z1: L.z1, uppers: next ? [next] : null, slabTo: next ? next.base - U.base : 0 }, true, false, k + 1, true);
+        this.buildUnit({ ...L, ...U, x0: L.x0, x1: L.x1, z0: L.z0, z1: L.z1, uppers: next ? [next] : null, slabTo: next ? next.base - U.base : 0 }, true, k + 1, true);
         U.furnish(this);
         this.buildDoors(U.doors);
       });
       this.cur = this.uroot; this.yb = this.unitBase;
       if (L.spiral) this.buildSpiral(L.spiral, this.levels);
       this.buildLights(L);
-      // ---- the empty unit of a duplex
       this.unitBuild = false; this.yb = 0;
-      if (duplex) {
-        const ob = (1 - floor) * FLOOR_H;
-        const g = new THREE.Group();
-        g.position.y = ob;
-        this.hroot.add(g);
-        g.updateMatrixWorld(true);
-        this.cur = g;
-        this.buildUnit(L, false, floor === 1);
-        this.lockedDoors(L, ob);
-      }
       // ---- shell: roof, porch, stairs, driveway
       this.cur = this.hroot;
-      this.buildShell(L, duplex, floor);
+      this.buildShell(L);
       for (const o of L.outside) this.outsideItems.push({ type: o[0], x: o[1], y: o[2], z: o[3], ry: o[4] || 0 });
       this.hangPictures();
       this.mergeStatic(this.hroot);
@@ -740,7 +727,7 @@ export class World {
     this.nav = this.navs[0];
   }
 
-  buildUnit(L, primary, slabAbove, level = 0, ranged = false) {
+  buildUnit(L, primary, level = 0, ranged = false) {
     const floorMats = {
       wood: M('#ffffff', { map: TEX.wood, rough: 0.6, po: 1 }),
       lightWood: M('#ffffff', { map: TEX.lightWood, rough: 0.45, po: 1 }),
@@ -767,7 +754,7 @@ export class World {
       }
     }
     for (const w of L.walls) this.wall(w, primary, L.wallH, ranged, level);
-    // ceiling (a thicker slab between the two floors of a duplex)
+    // ceiling
     const W = L.x1 - L.x0, D = L.z1 - L.z0, cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2;
     const ceilM = M(L.dirty ? '#cfc6b2' : '#efece6', { rough: 1 });
     this.shellMode = true;
@@ -781,7 +768,7 @@ export class World {
       this.shellMode = false;
       return;
     }
-    const th = slabAbove ? FLOOR_H - L.wallH : 0.1;
+    const th = 0.1;
     this.box(W + 0.3, th, D + 0.3, ceilM, cx, L.wallH + th / 2, cz);
     this.shellMode = false;
   }
@@ -962,7 +949,7 @@ export class World {
     } finally { this.shellMode = prevShell; }
   }
 
-  buildShell(L, duplex, floor) {
+  buildShell(L) {
     const prevShell = this.shellMode; this.shellMode = true;
     try {
     const trim = this.mats.trim, sidingM = this.mats.sidingM;
@@ -990,12 +977,10 @@ export class World {
     const porch = this.box(4.2, 0.16, 1.8, M('#ffffff', { map: TEX.concrete }), 0, 0.08, L.z1 + 0.92);
     this.solid(porch);
     const pz = L.z1 + 1.7;
-    if (!duplex) {
-      this.box(4.4, 0.12, 2.0, trim, 0, Math.min(L.wallH, 2.75), L.z1 + 0.95);
-      for (const px of [-2.0, 2.0]) {
-        this.box(0.14, Math.min(L.wallH, 2.75) - 0.15, 0.14, trim, px, (Math.min(L.wallH, 2.75) + 0.1) / 2, pz);
-        this.addRectAbs(px - 0.09, pz - 0.09, px + 0.09, pz + 0.09, 0, 99);
-      }
+    this.box(4.4, 0.12, 2.0, trim, 0, Math.min(L.wallH, 2.75), L.z1 + 0.95);
+    for (const px of [-2.0, 2.0]) {
+      this.box(0.14, Math.min(L.wallH, 2.75) - 0.15, 0.14, trim, px, (Math.min(L.wallH, 2.75) + 0.1) / 2, pz);
+      this.addRectAbs(px - 0.09, pz - 0.09, px + 0.09, pz + 0.09, 0, 99);
     }
     this.box(1.1, 0.012, 0.6, M('#6b4a2b', { rough: 1, po: 2 }), 0, 0.166, L.z1 + 0.4).castShadow = false;
     const walk = this.mesh(new THREE.PlaneGeometry(1.4, 4.2), M('#ffffff', { map: TEX.concrete, po: 2 }), 0, 0.015, -8.1);
@@ -1005,71 +990,12 @@ export class World {
     const dw = this.mesh(new THREE.PlaneGeometry(3.4, 7.3), M('#ffffff', { map: TEX.concrete, po: 2 }), dx, 0.014, -9.65);
     dw.rotation.x = -Math.PI / 2; dw.castShadow = false;
     this.car(dx, -9.6, 0, '#2f4f6a');
-    // front bushes (not where the duplex stairs are)
+    // front bushes
     for (let bx = L.x0 + 1.5; bx < -2.6; bx += 2.6) this.bush(bx, L.z1 + 0.7, 0.7);
-    if (!duplex) for (let bx = 2.6 + 0.9; bx < L.x1 - 1; bx += 2.6) this.bush(bx, L.z1 + 0.7, 0.7);
+    for (let bx = 2.6 + 0.9; bx < L.x1 - 1; bx += 2.6) this.bush(bx, L.z1 + 0.7, 0.7);
     // back patio
     const patio = this.mesh(new THREE.PlaneGeometry(5, 3), M('#ffffff', { map: TEX.concrete, po: 2 }), 0, 0.015, L.z0 - 1.6);
     patio.rotation.x = -Math.PI / 2; patio.castShadow = false;
-    if (duplex) {
-      // the floor between the two apartments
-      this.addRectAbs(L.x0 - 0.1, L.z0 - 0.1, L.x1 + 0.1, L.z1 + 0.1, FLOOR_H - 0.2, FLOOR_H, { noNav: true });
-      this.buildDuplexStairs(L);
-    }
-    } finally { this.shellMode = prevShell; }
-  }
-
-  buildDuplexStairs(L) {
-    const prevShell = this.shellMode; this.shellMode = true;
-    try {
-    const conc = M('#b9b4ab', { map: TEX.concrete, rough: 0.9 });
-    const rail = M('#2d2f33', { rough: 0.5, metal: 0.6 });
-    const zf = L.z1 + 0.125, zb = -10.6;
-    // landing in front of the upstairs door
-    this.box(5.0, 0.15, zb - zf + 0.0, conc, 0, FLOOR_H - 0.075, (zf + zb) / 2);
-    this.addRectAbs(-2.5, zf, 2.5, zb, FLOOR_H - 0.15, FLOOR_H, { noNav: true });
-    for (const px of [-2.35, 2.35]) {
-      this.box(0.14, FLOOR_H - 0.15, 0.14, conc, px, (FLOOR_H - 0.15) / 2, zb - 0.1);
-      this.addRectAbs(px - 0.09, zb - 0.19, px + 0.09, zb - 0.01, 0, 99, { noNav: true });
-    }
-    // railings around the landing
-    this.box(5.0, 0.05, 0.05, rail, 0, FLOOR_H + 1.0, zb - 0.03);
-    this.box(0.05, 0.05, zb - zf, rail, -2.5, FLOOR_H + 1.0, (zf + zb) / 2);
-    for (let x = -2.45; x <= 2.45; x += 0.35) this.box(0.025, 1.0, 0.025, rail, x, FLOOR_H + 0.5, zb - 0.03);
-    this.addRectAbs(-2.5, zb - 0.06, 2.5, zb, FLOOR_H, FLOOR_H + 1.1, { noNav: true });
-    this.addRectAbs(-2.56, zf, -2.5, zb, FLOOR_H, FLOOR_H + 1.1, { noNav: true });
-    // stairs going down toward +x
-    const n = 14, tread = 0.29, rise = FLOOR_H / 15;
-    for (let i = 0; i < n; i++) {
-      const h = FLOOR_H - rise * (i + 1);
-      const x0 = 2.5 + i * tread, x1 = x0 + tread;
-      this.box(tread, 0.12, zb - zf, conc, (x0 + x1) / 2, h - 0.06, (zf + zb) / 2);
-      this.addRectAbs(x0, zf, x1, zb, h - 0.2, h, { noNav: true, stair: true });
-    }
-    // stringer + handrail on the open side
-    const sl = Math.hypot(n * tread, FLOOR_H);
-    const st = this.box(sl, 0.25, 0.08, conc, 2.5 + (n * tread) / 2, FLOOR_H / 2 - 0.15, zb - 0.04);
-    st.rotation.z = -Math.atan2(FLOOR_H, n * tread);
-    const hr = this.box(sl, 0.05, 0.05, rail, 2.5 + (n * tread) / 2, FLOOR_H / 2 + 0.9, zb - 0.04);
-    hr.rotation.z = -Math.atan2(FLOOR_H, n * tread);
-    this.addRectAbs(2.5, zb - 0.08, 2.5 + n * tread, zb, 0.25, FLOOR_H + 1.1, { noNav: true });
-    } finally { this.shellMode = prevShell; }
-  }
-
-  lockedDoors(L, base) {
-    const prevShell = this.shellMode; this.shellMode = true;
-    try {
-    for (const d of L.doors) {
-      if (d[0] !== 'door_front' && d[0] !== 'door_back') continue;
-      const [, , axis, c, a0, a1, , color] = d;
-      const w = a1 - a0 - 0.02, mid = (a0 + a1) / 2;
-      const m = M(color, { rough: 0.55 });
-      if (axis === 'x') this.box(w, 2.06, 0.045, m, mid, 1.04, c);
-      else this.box(0.045, 2.06, w, m, c, 1.04, mid);
-      const t = 0.07;
-      if (axis === 'x') this.addRectAbs(a0, c - t, a1, c + t, base, base + 2.2, { locked: true });
-      else this.addRectAbs(c - t, a0, c + t, a1, base, base + 2.2, { locked: true });
-    }
     } finally { this.shellMode = prevShell; }
   }
 
@@ -1844,7 +1770,6 @@ export class World {
     return !!r && this.lightAt(x, z, y) < 0.35;
   }
   floorBase(y) {
-    if (HOUSE.duplex) return y > FLOOR_H - 0.6 ? FLOOR_H : 0;
     return (this.levels && this.levels[this.levelOf(y)]?.base) || 0;
   }
   /** Ceiling height above a point (Infinity outside the house). */

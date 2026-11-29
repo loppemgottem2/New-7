@@ -135,7 +135,7 @@ export class Game {
     this.hud.showGameOver(false);
     this.hud.showSpectate(false);
     this.hud.setRoster([]);
-    this.world.buildHouse({ kind: 'medium', floor: 0, seed: 1 });
+    this.world.buildHouse({ kind: 'medium', seed: 1 });
     if (this.net) {
       this.net.onMsg = null;
       this.net.onEvent = null;
@@ -458,7 +458,7 @@ export class Game {
     let kind = pick(HOUSE_KINDS);
     if (kind === this.lastKind && Math.random() < 0.6) kind = pick(HOUSE_KINDS);
     this.lastKind = kind;
-    const spec = { kind, floor: 0, seed: Math.floor(Math.random() * 1e9), time: this.settings.time || 'sunset' };
+    const spec = { kind, seed: Math.floor(Math.random() * 1e9), time: this.settings.time || 'sunset' };
     this.wave = (this.wave || 0) + 1;
     this.phase = 'intro';
     this.phaseT = 7;
