@@ -456,6 +456,7 @@ export class Intruder {
     const held = this.heldItem ? ITEMS[this.heldItem] : null;
     if (held && held.kind === 'melee' && held.dmg >= 60) { this.state = 'chase'; return; }
     this.armGoal = this.pickWeapon();
+    this.armT = 0;
     this.state = this.armGoal ? 'arm' : 'chase';
   }
 
@@ -625,6 +626,9 @@ export class Intruder {
         // to the tool room for a weapon first
         const tgt = this.targetPlayer();
         this.track(tgt);
+        // can't get to it in time: go after them with what he's got
+        this.armT = (this.armT || 0) + dt;
+        if (this.armT > 10) { this.state = 'chase'; this.path = null; break; }
         let it = g.items.get(this.armGoal);
         if (!it) { this.armGoal = this.pickWeapon(); it = g.items.get(this.armGoal); if (!it) { this.state = 'chase'; break; } }
         if (Math.hypot(it.x - this.x, it.z - this.z) < 0.8 && Math.abs(it.y - this.y) < 1.2) {
@@ -663,12 +667,22 @@ export class Intruder {
         break;
       }
       case 'search': {
-        // look around for you before giving up
-        this.stop();
-        this.rot = wrapAngle(this.rot + dt * 2.2);
+        // look around where he lost you: a few nearby spots, turning to scan at each, before giving up
         const tgt = this.targetPlayer();
-        if (this.track(tgt)) { this.state = 'chase'; this.path = null; break; }
-        if (this.timer > 3.5) this.giveUp();
+        if (this.track(tgt)) { this.state = 'chase'; this.path = null; this.searchPt = null; break; }
+        if (this.timer > 9) { this.searchPt = null; this.giveUp(); break; }
+        if (!this.searchPt) {
+          const a = rand(0, Math.PI * 2), r = rand(1.5, 4);
+          this.searchPt = { x: this.lastKnown.x + Math.cos(a) * r, z: this.lastKnown.z + Math.sin(a) * r, y: this.lastKnown.y, look: 0 };
+          this.path = null;
+        }
+        const sp = this.searchPt;
+        if (sp.look > 0) {
+          this.stop();
+          this.rot = wrapAngle(this.rot + dt * 2.4);
+          sp.look -= dt;
+          if (sp.look <= 0) this.searchPt = null;
+        } else if (this.runTo(sp.x, sp.z, sp.y, RUN * 0.6, dt, 0.6) || this.stuckT > 1) sp.look = 1.3;
         break;
       }
       case 'return': {

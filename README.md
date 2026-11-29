@@ -12,9 +12,12 @@ npm start          # http://localhost:3000
 ```
 
 Open the address on your phone (same Wi-Fi: `http://<your-computer-ip>:3000`) and turn the phone
-sideways. Multiplayer needs this Node server, which serves the game and relays multiplayer
-traffic. For play over the internet, deploy it to any Node host that supports WebSockets
-(Render, Railway, Fly.io, a VPS...). It listens on `PORT` (default 3000).
+sideways. It listens on `PORT` (default 3000).
+
+Multiplayer works without any server of your own too: the GitHub Pages version
+(https://loppemgottem2.github.io/New-7/) relays multiplayer through free public MQTT brokers
+(HiveMQ, EMQX or shiftr.io, whichever answers first). When the page is served by `server.js`,
+it uses that server's WebSocket relay instead.
 
 ## How to play
 
@@ -131,8 +134,8 @@ the host's choice is used for everyone.
   Quick Join.
 - **Join by Code** joins a friend's server. Up to 6 players.
 
-One player's game acts as the host and simulates the intruders. If the host leaves, another
-player takes over automatically.
+One player's game acts as the host and simulates the Neighbor. If the host leaves, another
+player takes over automatically. Works on the GitHub Pages link: no setup needed.
 
 ### Customize
 
@@ -155,5 +158,5 @@ public/js/character.js  humanoids built from shapes + procedural animation
 public/js/items.js   item definitions, models, icons
 public/js/nav.js     A* pathfinding grid
 public/js/ui.js      touch controls, hotbar, inventory, prompts, labels
-public/js/net.js     WebSocket client
+public/js/net.js     multiplayer: WebSocket relay (server.js) or public MQTT broker (static hosting)
 ```

@@ -19,7 +19,7 @@ const BROKERS = params.get('broker')
     { url: 'wss://broker.emqx.io:8084/mqtt' },
     { url: 'wss://public.cloud.shiftr.io', user: 'public', pass: 'public' },
   ];
-const PREFIX = 'houseofintruders/v1';
+const PREFIX = 'theneighbor/v1';
 
 /** Pick and connect the right backend. */
 export async function createNet() {
@@ -216,7 +216,7 @@ export class MqttNet {
     for (const b of BROKERS) {
       const mq = new Mqtt(b);
       try {
-        await mq.connect('hoi_' + this.id + '_' + randId().slice(0, 4), { topic: `${PREFIX}/bye`, message: this.id });
+        await mq.connect('tn_' + this.id + '_' + randId().slice(0, 4), { topic: `${PREFIX}/bye`, message: this.id });
         this.mq = mq;
         this.broker = b;
         mq.onmessage = (t, s) => this.onRaw(t, s);
@@ -422,7 +422,7 @@ export class MqttNet {
       if (this.room !== room) return;
       try {
         const mq = new Mqtt(this.broker);
-        await mq.connect('hoi_' + this.id + '_' + randId().slice(0, 4), { topic: `${PREFIX}/bye`, message: this.id });
+        await mq.connect('tn_' + this.id + '_' + randId().slice(0, 4), { topic: `${PREFIX}/bye`, message: this.id });
         this.mq = mq;
         mq.onmessage = (t, s) => this.onRaw(t, s);
         mq.onclose = () => this.onDrop();
