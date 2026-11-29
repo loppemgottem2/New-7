@@ -1,0 +1,17 @@
+{
+  "name": "house-of-intruders",
+  "version": "1.13.1",
+  "description": "House of Intruders - a mobile 3D game where you clear intruders out of your suburban home. Solo or multiplayer.",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "three": "0.160.0",
+    "ws": "8.18.0"
+  }
+}

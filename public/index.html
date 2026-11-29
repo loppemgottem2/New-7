@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#14111c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>House of Intruders</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Loading -->
+  <div id="loading" class="screen show">
+    <div class="load-title">House of <span>Intruders</span></div>
+    <div class="load-bar"><div id="load-fill"></div></div>
+    <div id="load-text">Building the neighborhood...</div>
+  </div>
+
+  <!-- Main menu -->
+  <div id="menu" class="screen">
+    <div class="menu-wrap">
+      <div class="title">House of <span>Intruders</span></div>
+      <div class="subtitle">You came home. They didn't leave.</div>
+      <div class="menu-buttons">
+        <button class="btn big primary" id="btn-play">Play</button>
+        <button class="btn big" data-go="play">Private Server</button>
+        <button class="btn big" data-go="custom">Customize</button>
+        <button class="btn big" data-go="settings">Settings</button>
+        <button class="btn big danger" id="btn-exit">Leave</button>
+      </div>
+      <div id="menu-status"></div>
+    </div>
+    <div class="menu-footer">v1.13.1</div>
+  </div>
+
+  <!-- Play menu -->
+  <div id="play" class="screen">
+    <div class="panel play-panel">
+      <div class="panel-head"><button class="btn small" data-go="menu">&larr; Back</button><h2>Private Server &amp; Solo</h2></div>
+      <div class="play-grid">
+        <div class="play-card">
+          <h3>Solo</h3>
+          <p>Clear your house alone.</p>
+          <button class="btn primary" id="btn-solo">Start Solo</button>
+        </div>
+        <div class="play-card">
+          <h3>Public Server</h3>
+          <p>Join a random public server with other players.</p>
+          <button class="btn primary" id="btn-quick">Quick Join</button>
+        </div>
+        <div class="play-card">
+          <h3>Create Server</h3>
+          <input id="create-code" maxlength="8" placeholder="Code (optional)" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <label class="check"><input type="checkbox" id="create-public" checked> Public</label>
+          <button class="btn" id="btn-create">Create</button>
+        </div>
+        <div class="play-card">
+          <h3>Join by Code</h3>
+          <input id="join-code" maxlength="8" placeholder="Server code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button class="btn" id="btn-join">Join</button>
+        </div>
+      </div>
+      <div id="play-status"></div>
+    </div>
+  </div>
+
+  <!-- Customize -->
+  <div id="custom" class="screen">
+    <div class="panel custom-panel">
+      <div class="panel-head"><button class="btn small" id="btn-custom-done">&larr; Done</button><h2>Customize</h2>
+        <button class="btn small" id="btn-random">Randomize</button></div>
+      <div class="name-row"><span>Name</span><input id="name-input" maxlength="14" autocomplete="off" spellcheck="false"></div>
+      <div class="tabs" id="custom-tabs"></div>
+      <div class="opts" id="custom-opts"></div>
+    </div>
+    <div class="rotate-hint">Drag to spin</div>
+  </div>
+
+  <!-- Settings -->
+  <div id="settings" class="screen">
+    <div class="panel settings-panel">
+      <div class="panel-head"><button class="btn small" data-go="back">&larr; Back</button><h2>Settings</h2></div>
+      <div class="set-row"><span>Graphics</span>
+        <div class="seg" id="set-quality"><button data-v="low">Low</button><button data-v="med">Medium</button><button data-v="high">High</button></div></div>
+      <div class="set-row"><span>Time of day<small class="set-note">The host's choice is used in multiplayer</small></span>
+        <div class="seg" id="set-time"><button data-v="midnight">Midnight</button><button data-v="sunset">Sunset</button><button data-v="day">Day</button></div></div>
+      <div class="set-row"><span>Look sensitivity</span><input type="range" id="set-sens" min="0.3" max="2.5" step="0.1"><b id="set-sens-v"></b></div>
+      <div class="set-row"><span>Volume</span><input type="range" id="set-vol" min="0" max="1" step="0.05"><b id="set-vol-v"></b></div>
+      <div class="set-row"><span>Invert look Y</span><label class="switch"><input type="checkbox" id="set-invert"><i></i></label></div>
+      <div class="set-row"><span>Vibration</span><label class="switch"><input type="checkbox" id="set-vibrate"><i></i></label></div>
+      <div class="set-row"><span>Show FPS</span><label class="switch"><input type="checkbox" id="set-fps"><i></i></label></div>
+    </div>
+  </div>
+
+  <!-- In-game HUD -->
+  <div id="hud" class="screen">
+    <div id="touch"></div>
+    <div class="hud-tl">
+      <button class="btn small hud-btn" id="btn-leave">Leave</button>
+      <div class="hp"><div class="hp-fill" id="hp-fill"></div><span id="hp-text">100</span></div>
+    </div>
+    <div class="hud-tc">
+      <div id="wave-text">Wave 1</div>
+      <div id="wave-sub"></div>
+    </div>
+    <div class="hud-tr">
+      <div id="server-chip"></div>
+      <button class="btn small hud-btn" id="btn-settings-ig" aria-label="Settings">&#9881;</button>
+      <div id="fps"></div>
+      <div id="roster"></div>
+    </div>
+    <div id="spec-banner">Spectating: drag to look, joystick to fly, arrow button = up, sword = down. You'll be back in the next house.</div>
+    <div id="net-banner"></div>
+    <div id="toasts"></div>
+    <div id="labels"></div>
+    <div id="prompt" class="prompt"><span class="pname"></span><span class="pbtn"></span></div>
+    <div id="joy"><div id="joy-knob"></div></div>
+    <div class="hud-br">
+      <button class="act-btn big" id="btn-attack" aria-label="Attack">
+        <svg viewBox="0 0 24 24" class="sword"><g transform="rotate(-45 12 12)">
+          <path d="M12 0.8 L13.7 3.6 V15.2 H10.3 V3.6 Z" fill="#ffffff"/>
+                    <rect x="7.2" y="15.2" width="9.6" height="1.8" rx="0.8" fill="#ffffff"/>
+          <rect x="11" y="17" width="2" height="4.6" rx="0.5" fill="#ffffff"/>
+          <circle cx="12" cy="22.6" r="1.25" fill="#ffffff"/>
+        </g></svg>
+      </button>
+      <div class="act-col">
+      <button class="act-btn small" id="btn-throw" aria-label="Throw">
+        <svg viewBox="0 0 24 24"><path d="M5 19c1.5-6 6-10 12-11l-1.6-2.4L21 6l-2.2 5-1.3-2.2C12.4 9.7 8.6 13 7.2 19z" fill="currentColor"/><circle cx="6" cy="20" r="1.6" fill="currentColor"/></svg>
+      </button>
+      <button class="act-btn small" id="btn-crouch" aria-label="Crouch">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="2.6" fill="currentColor"/><path d="M8 11h6l2 4h3v2.4h-4.4L13.4 15H11l1.6 5H10l-2.4-6.4z" fill="currentColor"/></svg>
+      </button>
+      <button class="act-btn" id="btn-jump" aria-label="Jump">
+        <svg viewBox="0 0 24 24"><path d="M12 4l7 8h-4v7H9v-7H5z" fill="currentColor"/></svg>
+      </button>
+      </div>
+
+    </div>
+    <div class="hud-bc">
+      <div id="held-name"></div>
+      <div class="hotbar" id="hotbar"></div>
+    </div>
+    <div id="vignette"></div>
+    <div id="dead" class="overlay"><div><h1>You got knocked out!</h1><p id="dead-text"></p></div></div>
+    <div id="gameover" class="overlay"><div class="panel confirm-panel"><h2 class="go-title">Game Over</h2>
+      <p id="gameover-text"></p><p class="go-sub">You were the only one left.</p>
+      <div class="confirm-btns"><button class="btn primary" id="btn-restart">Restart</button><button class="btn" id="btn-go-menu">Main Menu</button></div></div></div>
+    <div id="inventory" class="overlay">
+      <div class="panel inv-panel">
+        <div class="panel-head"><h2>Backpack</h2><button class="btn small" id="btn-inv-close">Close</button></div>
+        <div class="inv-label">Hotbar</div>
+        <div class="inv-grid" id="inv-hot"></div>
+        <div class="inv-label">Backpack</div>
+        <div class="inv-grid" id="inv-bag"></div>
+        <div class="inv-foot"><span id="inv-sel">Tap an item, then tap a slot to move it.</span>
+          <button class="btn small" id="btn-use">Use</button><button class="btn small danger" id="btn-drop">Drop</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm dialog -->
+  <div id="confirm" class="overlay modal">
+    <div class="panel confirm-panel">
+      <p id="confirm-text"></p>
+      <div class="confirm-btns"><button class="btn danger" id="confirm-yes">Yes</button><button class="btn" id="confirm-no">No</button></div>
+    </div>
+  </div>
+
+  <!-- Goodbye -->
+  <div id="bye" class="screen">
+    <div class="menu-wrap"><div class="title">Thanks for <span>playing</span></div>
+      <p class="subtitle">You can close this tab now.</p>
+      <button class="btn" id="btn-unbye">Back to game</button></div>
+  </div>
+
+  <!-- Mobile only gate -->
+  <div id="gate" class="overlay modal">
+    <div class="panel confirm-panel">
+      <h2>Mobile game</h2>
+      <p>House of Intruders is made for phones and tablets with touch controls. Open this page on your mobile device for the best experience.</p>
+      <div class="confirm-btns"><button class="btn" id="gate-continue">Continue anyway</button></div>
+    </div>
+  </div>
+
+  <!-- Rotate device -->
+  <div id="rotate">
+    <svg viewBox="0 0 24 24" width="64" height="64"><path d="M16.5 3h-9A1.5 1.5 0 006 4.5v15A1.5 1.5 0 007.5 21h9a1.5 1.5 0 001.5-1.5v-15A1.5 1.5 0 0016.5 3zm0 16.5h-9v-15h9z" fill="#fff"/><path d="M20 12a8 8 0 01-3 6.2l-.9-1.1A6.6 6.6 0 0018.6 12z" fill="#e94b4b"/></svg>
+    <p>Rotate your device to landscape</p>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
