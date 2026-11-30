@@ -146,6 +146,13 @@ Outside you'll find a broom, rake, shovel, baseball bat and golf club.
 Footsteps match what you walk on: grass, the asphalt street, concrete sidewalks, paths, porches, driveways and
 patios, and each floor inside (wood, tile, carpet, marble, concrete).
 
+### Lights and shadows
+
+Every light casts shadows: the sun, every flashlight beam (yours, the Neighbor's, one left lying on the floor) and the
+room lamps. A flashlight's light stops at walls and doors instead of shining through them. To keep phones smooth,
+the few lit rooms nearest you cast lamp shadows at any moment (the set follows you as you move); the Low quality
+setting turns these extra shadows off.
+
 ### Time of day
 
 Settings has a Time of day option: midnight (moonlight and stars), sunset, or day. In multiplayer

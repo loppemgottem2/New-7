@@ -247,6 +247,16 @@ export class World {
     // the Neighbor's flashlight
     this.npcLight = new THREE.SpotLight('#fff3d6', 0, 18, 0.42, 0.45, 1.4);
     scene.add(this.npcLight, this.npcLight.target);
+    // flashlight beams cast shadows: their light stops at walls, doors and furniture instead of shining through
+    for (const L of [this.spot, this.dropLight, this.npcLight]) {
+      L.castShadow = true;
+      L.shadow.mapSize.set(512, 512);
+      L.shadow.bias = -0.0015;
+      L.shadow.normalBias = 0.03;
+      L.shadow.camera.near = 0.15;
+      L.shadow.camera.far = L.distance;
+      L.shadow.autoUpdate = false; // only redrawn while the light is on (see update)
+    }
     this.flashT = 0;
     this.buildHouse({ kind: 'medium', seed: 1 });
   }
@@ -436,6 +446,12 @@ export class World {
   setQuality(q) {
     this.quality = q;
     this.sun.castShadow = q !== 'low';
+    const fs = q === 'high' ? 1024 : 512;
+    for (const L of [this.spot, this.dropLight, this.npcLight]) {
+      if (!L) continue;
+      L.castShadow = q !== 'low';
+      if (L.shadow.mapSize.x !== fs) { L.shadow.mapSize.set(fs, fs); if (L.shadow.map) { L.shadow.map.dispose(); L.shadow.map = null; } }
+    }
     const ms = q === 'high' ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== ms) {
       this.sun.shadow.mapSize.set(ms, ms);
@@ -1160,6 +1176,9 @@ export class World {
       light.userData.on = (room.id === 'hall' ? 9 : 15) * (L.lightMul || 1) * Math.max(1, size / 7);
       this.cur.add(light);
       room.light = light;
+      light.shadow.mapSize.set(256, 256); light.shadow.bias = -0.002; light.shadow.normalBias = 0.04;
+      light.shadow.camera.near = 0.1; light.shadow.camera.far = light.distance;
+      light.castShadow = false; light.shadow.autoUpdate = false;
       room.bulbMat = new THREE.MeshStandardMaterial({ color: '#fff7e6', emissive: '#ffe2b0', emissiveIntensity: 0, roughness: 0.4 });
       this.mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.08, 18), room.bulbMat, cx, ry + H - 0.04, cz, this.cur, false).castShadow = false;
       this.mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10), M('#c9a64a', { metal: 0.7, rough: 0.3 }), cx, ry + H - 0.005, cz).castShadow = false;
@@ -1850,6 +1869,38 @@ export class World {
     if (this.hole && lv.length > 1 && pointInRect(x, z, this.hole, 0.3)) return lv[lv.length - 1].base + lv[lv.length - 1].wallH;
     return this.floorBase(y) + HOUSE.wallH;
   }
+  /**
+   * Room lights cast shadows too. Every shadow costs a full extra render (six for a lamp), so only the
+   * few lit rooms nearest the camera cast them at any moment; the set follows you as you move. The number
+   * of shadow-casting lamps never changes (unlit ones just hold a slot), so switching never stalls the game.
+   */
+  updateRoomShadows(dt) {
+    const K = this.quality === 'low' ? 0 : this.quality === 'high' ? 4 : 3;
+    // redraw the lamps' shadows every other frame (moving people still cast them, at half the cost)
+    this.shadowFlip = !this.shadowFlip;
+    for (const L of this.shadowLamps || []) if (L.castShadow && L.intensity > 0 && this.shadowFlip) L.shadow.needsUpdate = true;
+    this.shadowT = (this.shadowT || 0) - dt;
+    if (this.shadowT > 0 && this.shadowK === K) return;
+    this.shadowT = 0.35;
+    this.shadowK = K;
+    const lights = this.rooms.map((r) => r.light).filter(Boolean);
+    if (!lights.length) return;
+    const cam = this.cameraRef ? this.cameraRef.position : { x: 0, y: 1.5, z: -18 };
+    const _p = new THREE.Vector3();
+    const scored = lights.map((L) => {
+      L.getWorldPosition(_p);
+      const d = Math.hypot(_p.x - cam.x, (_p.y - cam.y) * 1.5, _p.z - cam.z);
+      return { L, s: (L.intensity > 0 ? 0 : 1000) + d };
+    }).sort((a, b) => a.s - b.s);
+    this.shadowLamps = [];
+    scored.forEach(({ L }, i) => {
+      const on = i < K;
+      if (L.castShadow !== on) L.castShadow = on;
+      L.shadow.autoUpdate = false;
+      if (on) { this.shadowLamps.push(L); if (L.intensity > 0) L.shadow.needsUpdate = true; }
+    });
+  }
+
   /** Rough brightness estimate: room lamp + sunlight through that room's windows. */
   lightAt(x, z, y) {
     const room = this.roomAt(x, z, y);
@@ -2108,6 +2159,9 @@ export class World {
 
   update(dt) {
     if (this.navDirty) this.updateDoorNav();
+    // a flashlight's shadow map only needs redrawing while that flashlight is on
+    for (const L of [this.spot, this.dropLight, this.npcLight]) L.shadow.autoUpdate = L.intensity > 0;
+    this.updateRoomShadows(dt);
     if (this.debris.length) this.updateDebris(dt);
     for (const it of this.inter.values()) {
       if (it.kind === 'door' || it.kind === 'cab') {

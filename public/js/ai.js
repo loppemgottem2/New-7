@@ -290,12 +290,39 @@ export class Intruder {
         const moved = Math.hypot(this.x - this.lastPos.x, this.z - this.lastPos.z);
         if (moved < 0.3) {
           this.path = null;
-          this.kx += rand(-2, 2); this.kz += rand(-2, 2);
+          if (!this.unstickFromDoor()) { this.kx += rand(-2, 2); this.kz += rand(-2, 2); }
         }
         this.stuckT = 0; this.lastPos = { x: this.x, z: this.z };
       }
     } else { this.stuckT = 0; this.lastPos = { x: this.x, z: this.z }; }
     this.animSpeed = this.moveSpeed > 0.05 && (Math.abs(dx) + Math.abs(dz)) > 1e-4 ? this.moveSpeed : 0;
+  }
+
+  /**
+   * Stuck at a door: open it if it's shut; if it's open and he's jammed against the panel (or caught behind
+   * it), step out from the panel so the path finder can take him round it. True if a door was the problem.
+   */
+  unstickFromDoor() {
+    const w = this.game.world;
+    let best = null, bd = 1.3;
+    for (const it of w.inter.values()) {
+      if (it.kind !== 'door' || !it.seg || Math.abs(it.pos.y - (this.y + 1.15)) > 1.0) continue;
+      const sg = it.seg, ex = sg.bx - sg.ax, ez = sg.bz - sg.az, L2 = ex * ex + ez * ez || 1;
+      const t = clamp(((this.x - sg.ax) * ex + (this.z - sg.az) * ez) / L2, 0, 1);
+      const px = sg.ax + ex * t, pz = sg.az + ez * t, d = Math.hypot(this.x - px, this.z - pz);
+      if (d < bd) { bd = d; best = { it, px, pz, d }; }
+    }
+    if (!best) return false;
+    const { it, px, pz, d } = best;
+    if (!it.open) {
+      if (it.locked && it.lock) this.game.hostSetInter(it.lock.id, false);
+      this.game.hostSetInter(it.id, true);
+      return true;
+    }
+    // open: push straight out from the panel
+    const nx = d > 1e-3 ? (this.x - px) / d : Math.random() - 0.5, nz = d > 1e-3 ? (this.z - pz) / d : Math.random() - 0.5;
+    this.kx += nx * 3; this.kz += nz * 3;
+    return true;
   }
 
   openDoors() {
@@ -304,7 +331,8 @@ export class Intruder {
     for (const it of w.inter.values()) {
       if (it.kind !== 'door' || it.open || Math.abs(it.pos.y - (this.y + 1.15)) > 1.0) continue;
       const d = Math.hypot(it.pos.x - this.x, it.pos.z - this.z);
-      if (d < 1.05) {
+      // opens a door a little before he gets to it, so it has swung clear by the time he's there
+      if (d < 1.45) {
         // only if heading roughly toward the door
         const a = Math.atan2(it.pos.x - this.x, it.pos.z - this.z);
         if (Math.abs(wrapAngle(a - this.rot)) >= 1.3) continue;
