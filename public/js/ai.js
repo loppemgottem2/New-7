@@ -606,6 +606,14 @@ export class Intruder {
 
   /** Swing whatever he's holding (or his fist) at the target. */
   strikeAt(tgt, dt) {
+    // a running chainsaw isn't swung: he pushes the bar into you and it cuts on contact (see sawContact)
+    if (this.heldItem === 'chainsaw' && this.lit) {
+      this.aimAt(tgt);
+      const d = Math.hypot(tgt.x - this.x, tgt.z - this.z);
+      if (d > 0.85) this.steer(tgt.x, tgt.z, this.def.walk * 1.5, dt); else this.stop();
+      this.face(tgt.x, tgt.z, dt, 16);
+      return;
+    }
     const wpn = this.weaponDef();
     this.stop();
     this.face(tgt.x, tgt.z, dt, 16);
@@ -622,6 +630,25 @@ export class Intruder {
     const d = Math.max(0.3, Math.hypot(tgt.x - this.x, tgt.z - this.z));
     // same sign as the player's camera pitch: positive = aiming down
     this.pitch = clamp(Math.atan2(this.y + 1.45 - ((tgt.y || 0) + 1.25), d), -0.9, 0.9);
+  }
+
+  /** Host: his running chainsaw cuts whoever the bar touches, several times a second. */
+  sawContact(dt) {
+    this.sawT = (this.sawT || 0) - dt;
+    if (this.sawT > 0) return;
+    this.sawT = 0.15;
+    const def = ITEMS.chainsaw;
+    const cap = this.game.weaponCapsule(this.rig, def);
+    for (const p of this.game.aiPlayers()) {
+      if (Math.hypot(p.x - this.x, p.z - this.z) > 3) continue;
+      const rig = this.game.playerRig(p.id);
+      if (!rig) continue;
+      const part = capsuleHitsRig(cap.A, cap.B, cap.r + 0.02, rig);
+      if (!part) continue;
+      const mul = part === 'head' ? 1.4 : part === 'torso' ? 1 : 0.8;
+      this.game.hostDamagePlayer(p.id, Math.round(def.cut * mul), this.x, this.z, 'neighbor', true);
+      this.hitT = 0;
+    }
   }
 
   /** Host: his swing has to actually touch one of your limbs. */
@@ -1098,6 +1125,7 @@ export class Intruder {
     }
     animateRig(r, dt);
     if (this.game.isHost && this.strike) this.checkStrike();
+    if (this.game.isHost && this.lit && this.heldItem === 'chainsaw' && !this.dead) this.sawContact(dt);
   }
 }
 

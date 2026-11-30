@@ -1,6 +1,6 @@
 {
   "name": "the-neighbor",
-  "version": "1.0.22",
+  "version": "1.0.23",
   "description": "The Neighbor - a mobile 3D game set in a quiet suburban house. Solo or multiplayer.",
   "private": true,
   "main": "server.js",

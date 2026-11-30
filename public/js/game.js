@@ -605,7 +605,7 @@ export class Game {
     this.bcast({ e: 'gren', id, x: +sx.toFixed(2), y: +sy.toFixed(2), z: +sz.toFixed(2), vx: +(dx / t).toFixed(2), vy: +vy.toFixed(2), vz: +(dz / t).toFixed(2), owner: intr.id, fuse: 2.4 });
   }
 
-  hostDamagePlayer(pid, amount, x, z, src) { this.sendTo(pid, { e: 'dmg', a: Math.round(amount), x, z, s: src }); }
+  hostDamagePlayer(pid, amount, x, z, src, saw = false) { this.sendTo(pid, { e: 'dmg', a: Math.round(amount), x, z, s: src, saw: saw ? 1 : 0 }); }
 
   hostIntruderDown(intr, how, byId) {
     this.clearedTotal++;
@@ -939,7 +939,8 @@ export class Game {
     sfx.hurt();
     this.shake = Math.min(1, this.shake + e.a / 40);
     const d = Math.hypot(me.pos.x - e.x, me.pos.z - e.z) || 1;
-    me.vx += ((me.pos.x - e.x) / d) * 5; me.vz += ((me.pos.z - e.z) / d) * 5;
+    const kb = e.saw ? 0.6 : 5; // a chainsaw's bite barely shoves you (it keeps cutting)
+    me.vx += ((me.pos.x - e.x) / d) * kb; me.vz += ((me.pos.z - e.z) / d) * kb;
     if (me.hp <= 0) {
       me.hp = 0;
       me.dead = true;
@@ -1859,7 +1860,7 @@ export class Game {
     sh.rotation.x += (rx - sh.rotation.x) * weight;
     sh.rotation.z += (rz - sh.rotation.z) * weight;
     rig.arms[1].elbow.rotation.x *= 1 - weight; // arm locks out at contact
-    if (rig.held) rig.held.rotation.x += (2.95 - rig.held.rotation.x) * weight; // weapon in line with the arm
+    if (rig.held && rig.heldType !== 'chainsaw') rig.held.rotation.x += (2.95 - rig.held.rotation.x) * weight; // weapon in line with the arm
     rig.root.updateMatrixWorld(true);
   }
 
