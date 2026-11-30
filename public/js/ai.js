@@ -174,11 +174,11 @@ export class Intruder {
   damage(amount, fromId, fx, fz, hit = null) {
     if (!this.alive) return;
     // he sometimes throws an arm up and blocks a hit he sees coming (from the front)
-    const facingHit = Math.abs(wrapAngle(Math.atan2(fx - this.x, fz - this.z) - this.rot)) < 1.0;
-    if (hit && !hit.blast && fromId && facingHit && this.downT <= 0 && this.blockCd <= 0 && Math.random() < 0.3 + this.diff * 0.25) {
-      this.blockCd = 1.2;
+    const facingHit = Math.abs(wrapAngle(Math.atan2(fx - this.x, fz - this.z) - this.rot)) < 1.3;
+    if (hit && !hit.blast && fromId && facingHit && this.downT <= 0 && this.blockCd <= 0 && Math.random() < 0.55 + this.diff * 0.2) {
+      this.blockCd = 0.7;
       this.act('block');
-      this.hp -= amount * 0.3;
+      this.hp -= amount * 0.5;
       flashRig(this.rig);
       if (this.hp <= 0) { this.hp = 0; this.lastImpulse = { x: 0, y: 1, z: 0, part: 'torso' }; this.die(fromId); return; }
       this.aggro(fromId);
@@ -449,7 +449,7 @@ export class Intruder {
     this.game.hostFx('alert', this.x, this.z);
     if (weaponScore(this.heldItem) >= 45) { this.state = 'chase'; return; }
     this.armGoal = this.pickWeapon();
-    this.armT = 0;
+    this.armT = 0; this.armBest = undefined;
     this.state = this.armGoal ? 'arm' : 'chase';
   }
 
@@ -670,13 +670,13 @@ export class Intruder {
       case 'getItem': {
         const it = g.items.get(this.itemGoal);
         if (!it || this.heldItem || (it.container && !w.isContainerOpen(it.container))) { this.state = 'wander'; break; }
-        if (Math.hypot(it.x - this.x, it.z - this.z) < 0.75) {
+        if (Math.hypot(it.x - this.x, it.z - this.z) < 1.25 && Math.abs(it.y - this.y) < 1.6) {
           this.stop();
           this.act('lift');
           g.bcast({ e: 'idel', id: it.id });
           this.heldItem = it.type;
           this.state = 'wander'; this.timer = 0;
-        } else this.navTo(it.x, it.z, this.def.walk * 1.4, dt, 99, 0.5, w.levelOf(it.y));
+        } else this.navTo(it.x, it.z, this.def.walk * 1.4, dt, 99, 1.0, w.levelOf(it.y));
         break;
       }
       case 'lockDoor': {
@@ -716,17 +716,22 @@ export class Intruder {
         this.track(tgt);
         // can't get to it in time: go after them with what he's got
         this.armT = (this.armT || 0) + dt;
-        if (this.armT > 10) { this.state = 'chase'; this.path = null; break; }
         let it = g.items.get(this.armGoal);
+        if (it) {
+          const dd = Math.hypot(it.x - this.x, it.z - this.z);
+          if (this.armBest === undefined || dd < this.armBest - 0.3) { this.armBest = dd; this.armT = 0; }
+        }
+        if (this.armT > 6) { this.armBest = undefined; this.state = 'chase'; this.path = null; break; }
         if (!it) { this.armGoal = this.pickWeapon(); it = g.items.get(this.armGoal); if (!it) { this.state = 'chase'; break; } }
-        if (Math.hypot(it.x - this.x, it.z - this.z) < 0.8 && Math.abs(it.y - this.y) < 1.4) {
+        if (Math.hypot(it.x - this.x, it.z - this.z) < 1.25 && Math.abs(it.y - this.y) < 1.6) {
           this.stop();
           if (this.heldItem) this.dropItem();
           this.act('lift');
           g.bcast({ e: 'idel', id: it.id });
           this.heldItem = it.type;
+          this.armBest = undefined;
           this.state = 'chase'; this.path = null; this.cd = 0.3;
-        } else this.runTo(it.x, it.z, it.y, RUN, dt, 0.5);
+        } else this.runTo(it.x, it.z, it.y, RUN, dt, 1.0);
         break;
       }
       case 'window': {
@@ -786,7 +791,11 @@ export class Intruder {
         if (held && held.kind === 'throw' && vis && d > 3 && d < 13 && Math.abs((tgt.y || 0) - this.y) < 2) {
           // a grenade: throw it from a distance
           this.stop(); this.face(tgt.x, tgt.z, dt, 16);
-          if (this.cd <= 0) { this.act('grenade'); this.cd = 1.5; this.heldItem = null; g.hostIntruderGrenade(this, tgt); }
+          if (this.cd <= 0) {
+            this.act('grenade'); this.cd = 1.5; this.heldItem = null; g.hostIntruderGrenade(this, tgt);
+            this.armGoal = this.pickWeapon(); this.armT = 0; this.armBest = undefined;
+            if (this.armGoal) { this.state = 'arm'; this.path = null; }
+          }
           break;
         }
         const wpn = this.weaponDef();

@@ -94,7 +94,7 @@ export function startRagdoll(rig, world, impulse = { x: 0, y: 0, z: 0 }, dur = -
   const dt = 1 / 60;
   const hitIdx = part === 'head' ? [2] : part === 'leg' ? [10, 13, 11, 14] : part === 'arm' ? [4, 7, 5, 8] : [0, 1];
   p.forEach((v, i) => {
-    const k = hitIdx.includes(i) ? 1.4 : 0.8;
+    const k = hitIdx.includes(i) ? 1.1 : 0.85; // the hit part only a little faster, so it doesn't fling away from the body
     prev[i].x -= impulse.x * k * dt; prev[i].y -= impulse.y * k * dt; prev[i].z -= impulse.z * k * dt;
   });
   const cons = [...BONES, ...BRACES].map(([a, b]) => [a, b, p[a].distanceTo(p[b])]);
@@ -142,7 +142,8 @@ function stepRagdoll(rg, h) {
   let motion = 0;
   for (let i = 0; i < p.length; i++) {
     const v = p[i], o = prev[i];
-    let vx = (v.x - o.x) * 0.985, vy = (v.y - o.y) * 0.985, vz = (v.z - o.z) * 0.985;
+    const damp = i === 2 ? 0.95 : 0.985; // the head settles quickly instead of wobbling about
+    let vx = (v.x - o.x) * damp, vy = (v.y - o.y) * damp, vz = (v.z - o.z) * damp;
     // cap speed so nothing tunnels through walls or floors
     const sp = Math.hypot(vx, vy, vz), cap = 0.16;
     if (sp > cap) { vx *= cap / sp; vy *= cap / sp; vz *= cap / sp; }
@@ -155,7 +156,7 @@ function stepRagdoll(rg, h) {
       if (segRectT(o.x, o.z, v.x, v.z, r) >= 0) { v.x = o.x; v.z = o.z; break; }
     }
   }
-  for (let it = 0; it < 6; it++) {
+  for (let it = 0; it < 10; it++) {
     for (const [a, b, len] of rg.cons) {
       const pa = p[a], pb = p[b];
       _a.subVectors(pb, pa);
@@ -206,6 +207,20 @@ function stepRagdoll(rg, h) {
     }
     const cy = world.ceilAt(v.x, v.z, v.y - 0.5) - r;
     if (v.y > cy) v.y = cy;
+  }
+  // floors and walls can push single joints away: pull the bones back to length so no limb or head ever
+  // ends up detached from the body
+  for (let it = 0; it < 3; it++) {
+    for (const [a, b, len] of rg.cons) {
+      const pa = p[a], pb = p[b];
+      _a.subVectors(pb, pa);
+      const d = _a.length() || 1e-6;
+      if (Math.abs(d - len) < 0.005) continue;
+      const k = (d - len) / d;
+      // the head and hands/feet are light: they move to the body, not the other way round
+      const wb = (b === 2 || b === 5 || b === 8 || b === 11 || b === 14) ? 0.85 : 0.5;
+      pa.addScaledVector(_a, k * (1 - wb)); pb.addScaledVector(_a, -k * wb);
+    }
   }
   // a body that has come to rest goes to sleep (costs nothing until something touches it)
   rg.still = motion < 0.004 ? (rg.still || 0) + h : 0;

@@ -545,7 +545,7 @@ export function flashRig(rig) {
   // no red hit flash
 }
 
-const ACTION_DUR = { swing: 0.45, punch: 0.35, grenade: 0.6, use: 0.9, lift: 0.6, wave: 1.2, block: 0.55 };
+const ACTION_DUR = { swing: 0.45, punch: 0.35, grenade: 0.6, use: 0.9, lift: 0.6, wave: 1.2, block: 0.7 };
 export function actionDuration(a) { return ACTION_DUR[a] || 0.5; }
 
 export function startAction(rig, action) {
@@ -606,7 +606,7 @@ export function animateRig(rig, dt) {
 
   // arms default swing
   let lsx = -sw * amp * 0.9, rsx = sw * amp * 0.9;
-  let lsz = 0.08, rsz = -0.08;
+  let lsz = 0.08, rsz = -0.08, lsy = 0;
   let lex = -0.15 - s * 0.35, rex = -0.15 - s * 0.35;
   if (old && !moving) { lex = -0.35; rex = -0.35; }
   if (a.hold) { rsx = -0.75 + sw * amp * 0.2; rex = -0.75; rsz = -0.05; }
@@ -669,10 +669,11 @@ export function animateRig(rig, dt) {
         break;
       }
       case 'block': {
-        // left forearm thrown up across the face to take the hit
-        const e = Math.sin(Math.min(1, p) * Math.PI);
-        lsx = -0.5 - e * 2.0; lex = -0.4 - e * 1.5; lsz = 0.2 - e * 0.75;
-        spineX -= e * 0.12; headX = -e * 0.15;
+        // a guard: the left forearm snaps up level across the front of his body, head ducked a little,
+        // body leaning back; held, then lowered
+        const e = Math.min(1, p / 0.15) * Math.min(1, (1 - p) / 0.3);
+        lsx = -0.5 - e * 1.45; lsy = -e * 1.4; lex = -0.4 - e * 1.6; lsz = 0.2 - e * 0.2;
+        spineX -= e * 0.18; spineY += e * 0.25; headX = e * 0.3;
         break;
       }
       case 'lift': {
@@ -701,6 +702,7 @@ export function animateRig(rig, dt) {
   A[0].shoulder.rotation.x = damp(A[0].shoulder.rotation.x, lsx, kk, dt);
   A[1].shoulder.rotation.x = damp(A[1].shoulder.rotation.x, rsx, kk, dt);
   A[0].shoulder.rotation.z = damp(A[0].shoulder.rotation.z, lsz, k, dt);
+  A[0].shoulder.rotation.y = damp(A[0].shoulder.rotation.y, lsy, kk, dt); // twist (only the block uses it)
   A[1].shoulder.rotation.z = damp(A[1].shoulder.rotation.z, rsz, k, dt);
   A[0].elbow.rotation.x = damp(A[0].elbow.rotation.x, lex, kk, dt);
   A[1].elbow.rotation.x = damp(A[1].elbow.rotation.x, rex, kk, dt);

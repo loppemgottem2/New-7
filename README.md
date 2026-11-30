@@ -80,7 +80,8 @@ Every house has one intruder: **the Neighbor**, an old to middle-aged man in a b
 - **Aim**: his swings aim up or down at you, the same way yours follow where you look.
 - **Gives up** when you're far enough off his property, he's run far enough, or he's lost you: "GOOD JOB!" or
   "NEXT TIME!", then goes home and back to normal. Knock you out and it's "BYE BYE NOW!".
-- **Blocks**: hit him from the front and he sometimes throws his arm up and takes only a third of the damage.
+- **Blocks**: hit him from the front and he often throws his forearm up level across his body as a guard and takes
+  only half the damage.
 
 ### Damage
 
