@@ -69,7 +69,6 @@ async function boot() {
   progress(10, 'Building the neighborhood...');
   await nextFrame();
   world = new World(scene, settings.quality);
-  world.cameraRef = camera; // which room lights get shadows: the ones nearest the camera
   progress(55, 'Furnishing your house...');
   await nextFrame();
   icons = renderItemIcons(96);

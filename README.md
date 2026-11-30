@@ -148,10 +148,9 @@ patios, and each floor inside (wood, tile, carpet, marble, concrete).
 
 ### Lights and shadows
 
-Every light casts shadows: the sun, every flashlight beam (yours, the Neighbor's, one left lying on the floor) and the
-room lamps. A flashlight's light stops at walls and doors instead of shining through them. To keep phones smooth,
-the few lit rooms nearest you cast lamp shadows at any moment (the set follows you as you move); the Low quality
-setting turns these extra shadows off.
+The sun and every flashlight beam (yours, the Neighbor's, one left lying on the floor) cast shadows: a flashlight's
+light stops at walls and doors instead of shining through them. Room lamps don't cast shadows (it's too slow on
+phones). The Low quality setting turns flashlight shadows off too.
 
 ### Time of day
 
