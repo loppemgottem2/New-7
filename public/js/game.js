@@ -68,6 +68,7 @@ export class Game {
 
   // =====================================================================
   start({ net = null, name = 'Player', look = DEFAULT_LOOK } = {}) {
+    this.roundN = 0; // a new game always starts in daylight
     this.net = net;
     this.online = !!net;
     this.myId = net ? net.id : 'solo';
@@ -455,7 +456,10 @@ export class Game {
     let kind = pick(HOUSE_KINDS);
     if (kind === this.lastKind && Math.random() < 0.6) kind = pick(HOUSE_KINDS);
     this.lastKind = kind;
-    const spec = { kind, seed: Math.floor(Math.random() * 1e9), time: this.settings.time || 'sunset' };
+    // the first house is always in daylight; every house after that gets a random time of day
+    this.roundN = (this.roundN || 0) + 1;
+    const time = this.roundN === 1 ? 'day' : pick(['day', 'sunset', 'midnight']);
+    const spec = { kind, seed: Math.floor(Math.random() * 1e9), time };
     this.wave = (this.wave || 0) + 1;
     this.phase = 'intro';
     this.phaseT = 7;
@@ -478,7 +482,7 @@ export class Game {
     this.fx = [];
     this.hud.clearWorldUI();
     this.world.buildHouse(spec);
-    this.world.setTimeOfDay(spec.time || 'sunset');
+    this.world.setTimeOfDay(spec.time || 'day');
     if (respawn) {
       // new house = fresh start: everyone's hotbar and backpack are emptied
       this.me.inv.fill(null);
@@ -1454,7 +1458,7 @@ export class Game {
     for (let s = 0; s < steps; s++) {
       g.vy -= 14 * h;
       const p = { x: g.x + g.vx * h, z: g.z + g.vz * h };
-      for (const r of w.rects) {
+      for (const r of w.near(p.x - 0.4, p.z - 0.4, p.x + 0.4, p.z + 0.4)) {
         if (!r.active || r.h <= g.y || r.y0 > g.y + 0.1) continue;
         const push = circleRect(p.x, p.z, 0.07, r);
         if (push) {
@@ -1838,6 +1842,7 @@ export class Game {
   applyCulling() {
     const w = this.world, cp = this.camera.position;
     const vis = w.visibleRooms(cp.x, cp.y, cp.z);
+    // each player's own camera decides what's drawn on their own screen (nothing is sent over the network)
     const seen = (x, y, z) => { if (!vis) return true; const r = w.roomAt(x, z, y + 0.3); return !r || vis.has(r); };
     for (const m of w.roomMeshes || []) m.visible = !vis || vis.has(m.userData.room);
     for (const f of w.furniture) f.mesh.visible = f.state !== 'rest' || seen(f.x, f.y, f.z);
@@ -1848,6 +1853,8 @@ export class Game {
       i.rig.root.visible = seen(p.x, (p.y || 0) - (rg && rg.active ? 0.5 : 0), p.z);
     }
     for (const r of this.remotes.values()) if (r.rig.root.visible) r.rig.root.visible = seen(r.x, r.y, r.z);
+    // breakable window parts and fallen chunks inside hidden rooms
+    for (const ch of w.debris) ch.mesh.visible = seen(ch.mesh.position.x, ch.mesh.position.y - 0.2, ch.mesh.position.z);
     this.cullStats = vis ? vis.size : -1;
   }
 

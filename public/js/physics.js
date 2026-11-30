@@ -131,7 +131,7 @@ function nearRects(rg) {
   const c = rg.p[0];
   if (rg.near && Math.hypot(c.x - rg.nearAt.x, c.z - rg.nearAt.z) < 1.2) return rg.near;
   rg.nearAt = { x: c.x, z: c.z };
-  rg.near = rg.world.rects.filter((r) => !r.door && r.x1 > c.x - 3 && r.x0 < c.x + 3 && r.z1 > c.z - 3 && r.z0 < c.z + 3);
+  rg.near = rg.world.near(c.x - 3, c.z - 3, c.x + 3, c.z + 3).filter((r) => !r.door);
   return rg.near;
 }
 

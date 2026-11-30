@@ -96,6 +96,8 @@ export class FurniturePhysics {
 
   step(dt) {
     this.ensure();
+    // nothing moving: nothing to simulate (every piece sleeps until something pushes it)
+    if (!this.world.furniture.some((f) => f.body && f.body.sleepState !== CANNON.Body.SLEEPING)) return;
     for (const d of this.doors) d.b.collisionResponse = d.r.active;
     this.cw.step(1 / 60, Math.min(dt, 0.1), 3);
     for (const f of this.world.furniture) {

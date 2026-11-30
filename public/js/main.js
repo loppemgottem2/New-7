@@ -15,8 +15,10 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
 
-const settings = Object.assign({ quality: 'med', sens: 1, volume: 0.7, invert: false, fps: false, time: 'sunset' }, store.get('hoi_settings', {}));
+const settings = Object.assign({ quality: 'med', sens: 1, volume: 0.7, invert: false, fps: false, time: 'day' }, store.get('hoi_settings', {}));
 delete settings.vibrate;
+// daytime is the new default: move everyone who had the old default over once
+if (!settings.todV2) { settings.time = 'day'; settings.todV2 = true; }
 let look = Object.assign({}, DEFAULT_LOOK, store.get('hoi_look', {}));
 let playerName = store.get('hoi_name', 'Player' + Math.floor(1000 + Math.random() * 9000));
 
@@ -31,12 +33,12 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = settings.quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; // soft edges only on High
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, 1, 0.08, 340);
 function pixelRatio() {
   const dpr = window.devicePixelRatio || 1;
-  return settings.quality === 'low' ? Math.min(dpr, 1) : settings.quality === 'med' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
+  return settings.quality === 'low' ? Math.min(dpr, 1) : settings.quality === 'med' ? Math.min(dpr, 1.25) : Math.min(dpr, 2);
 }
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -69,6 +71,7 @@ async function boot() {
   progress(10, 'Building the neighborhood...');
   await nextFrame();
   world = new World(scene, settings.quality);
+  world.cameraRef = camera; // the room lamps follow the lit rooms nearest the camera
   progress(55, 'Furnishing your house...');
   await nextFrame();
   icons = renderItemIcons(96);

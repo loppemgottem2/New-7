@@ -90,6 +90,10 @@ Every house has one intruder: **the Neighbor**, an old to middle-aged man in a b
 - **Blocks**: hit him from the front and he often throws his forearm up level across his body as a guard and takes
   only half the damage.
 
+### Roofs
+
+Every roof (yours, the porch roof and the neighbors') is solid: you can stand and walk on it if you get up there.
+
 ### Furniture physics
 
 Chairs, stools, boxes, lamps and the other movable pieces are real physics objects: push them and tall, light ones tip
@@ -154,8 +158,14 @@ phones). The Low quality setting turns flashlight shadows off too.
 
 ### Time of day
 
-Settings has a Time of day option: midnight (moonlight and stars), sunset, or day. In multiplayer
-the host's choice is used for everyone.
+Every game starts in daylight. Each new house after that gets a random time of day: day, sunset or midnight
+(moonlight and stars). The host can still change the current house's time in Settings.
+
+### Performance
+
+Room lamps share a small pool of lights (4 on Medium, 2 on Low, 6 on High) that follow the lit rooms nearest your
+camera; collision checks only look at nearby objects (a 2 m grid); furniture physics sleeps when nothing moves; and
+each player's own game hides rooms its camera can't see, from inside or outside (through windows and open doors).
 
 ### Multiplayer
 

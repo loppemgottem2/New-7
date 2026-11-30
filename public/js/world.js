@@ -298,6 +298,20 @@ export class World {
    * and headboard each get their own box, so you stand on the mattress, not at headboard height).
    * Parts that sit entirely inside a bigger part's box are skipped.
    */
+  /**
+   * Collision for a gable roof so you can stand and walk on it: thin strips stepping down each slope.
+   * Ridge along x at z = cz, spanning x0..x1; each side runs `run` out from the ridge and drops `rise`.
+   */
+  roofStrips(x0, x1, cz, run, base, rise, n = 10) {
+    for (const side of [1, -1]) {
+      for (let k = 0; k < n; k++) {
+        const u0 = (k / n) * run, u1 = ((k + 1) / n) * run;
+        const h = base + rise * (1 - (k + 0.5) / n) + 0.08;
+        const za = cz + side * u0, zb = cz + side * u1;
+        this.addRectAbs(x0, Math.min(za, zb), x1, Math.max(za, zb), h - 0.3, h, { noNav: true, roof: true });
+      }
+    }
+  }
   solid(obj, pad = 0, extra = {}) {
     obj.updateMatrixWorld(true);
     const boxes = [];
@@ -513,7 +527,7 @@ export class World {
     this.mesh(geo, leaf, x + 0.7 * s, 2.7 * s, z + 0.3 * s).scale.setScalar(0.75);
     this.mesh(geo, leaf, x - 0.6 * s, 2.8 * s, z - 0.4 * s).scale.setScalar(0.7);
     this.mesh(geo, leaf, x, 4.0 * s, z).scale.setScalar(0.65);
-    this.addRect(x - 0.2 * s, z - 0.2 * s, x + 0.2 * s, z + 0.2 * s, 99);
+    this.addRect(x - 0.2 * s, z - 0.2 * s, x + 0.2 * s, z + 0.2 * s, 2.4 * s);
   }
 
   bush(x, z, s = 1) {
@@ -561,6 +575,7 @@ export class World {
     f.rotation.x = ang;
     const b = this.box(W + 0.8, 0.14, slopeLen, roofM, 0, H + rise / 2, -half / 2, g);
     b.rotation.x = -ang;
+    this.roofStrips(x - (W + 0.8) / 2, x + (W + 0.8) / 2, z, half, H, rise);
     const shape = new THREE.Shape([new THREE.Vector2(-D / 2, 0), new THREE.Vector2(D / 2, 0), new THREE.Vector2(0, rise - 0.1)]);
     const sg = new THREE.ShapeGeometry(shape);
     const e1 = this.mesh(sg, siding, W / 2, H, 0, g); e1.rotation.y = Math.PI / 2;
@@ -600,7 +615,7 @@ export class World {
       this.surface(cx - sw / 2, cx + sw / 2, cz - sd / 2, cz + sd / 2, 'concrete');
     }
     g.updateMatrixWorld(true);
-    this.addRect(x - W / 2, z - D / 2, x + W / 2, z + D / 2, 99);
+    this.addRect(x - W / 2, z - D / 2, x + W / 2, z + D / 2, H);
   }
 
   buildNeighborhood() {
@@ -655,7 +670,7 @@ export class World {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     this.box(alongX ? len : 0.06, 0.08, alongX ? 0.06 : len, M('#a8977c'), cx, 0.4, cz + (alongX ? -0.04 : 0));
     this.box(alongX ? len : 0.06, 0.08, alongX ? 0.06 : len, M('#a8977c'), cx, 1.2, cz + (alongX ? -0.04 : 0));
-    this.addRect(x0 - 0.05, z0 - 0.05, x1 + 0.05, z1 + 0.05, 99);
+    this.addRect(x0 - 0.05, z0 - 0.05, x1 + 0.05, z1 + 0.05, 1.5);
   }
 
   // ---------------- the player's house
@@ -965,7 +980,7 @@ export class World {
       if (!primary) return;
       const t = WALL_T / 2 + (ext ? 0.05 : 0);
       // ranged = only this story (multi-story houses), otherwise full height
-      const y0 = ranged ? this.yb : 0, y1 = ranged ? this.yb + H + 0.21 : 99;
+      const y0 = ranged ? this.yb : 0, y1 = ranged ? this.yb + H + 0.21 : H + 0.15;
       if (axis === 'x') this.addRectAbs(s0, c - t, s1, c + t, y0, y1, { wall: true });
       else this.addRectAbs(c - t, s0, c + t, s1, y0, y1, { wall: true });
     };
@@ -1006,6 +1021,7 @@ export class World {
     rf.rotation.x = ang;
     const rb = this.box(W + 1.0, 0.14, slopeLen, roofM, 0, base + rise / 2, cz - run / 2);
     rb.rotation.x = -ang;
+    this.roofStrips(-(W + 1.0) / 2, (W + 1.0) / 2, cz, run, base, rise);
     const gw = D / 2 + 0.15;
     const shape = new THREE.Shape([new THREE.Vector2(-gw, 0), new THREE.Vector2(gw, 0), new THREE.Vector2(0, rise * (gw / run) - 0.02)]);
     const sg = new THREE.ShapeGeometry(shape);
@@ -1023,10 +1039,12 @@ export class World {
     this.surface(L.x0 - 4.1, L.x0 - 0.7, -13.3, -6.0, 'concrete', true);
     this.surface(-2.5, 2.5, L.z0 - 3.1, L.z0 - 0.1, 'concrete', true);
     const pz = L.z1 + 1.7;
-    this.box(4.4, 0.12, 2.0, trim, 0, Math.min(L.wallH, 2.75), L.z1 + 0.95);
+    const ph = Math.min(L.wallH, 2.75);
+    this.box(4.4, 0.12, 2.0, trim, 0, ph, L.z1 + 0.95);
+    this.addRectAbs(-2.2, L.z1 - 0.05, 2.2, L.z1 + 1.95, ph - 0.06, ph + 0.06, { noNav: true }); // porch roof: walkable
     for (const px of [-2.0, 2.0]) {
-      this.box(0.14, Math.min(L.wallH, 2.75) - 0.15, 0.14, trim, px, (Math.min(L.wallH, 2.75) + 0.1) / 2, pz);
-      this.addRectAbs(px - 0.07, pz - 0.07, px + 0.07, pz + 0.07, 0, 99);
+      this.box(0.14, ph - 0.15, 0.14, trim, px, (ph + 0.1) / 2, pz);
+      this.addRectAbs(px - 0.07, pz - 0.07, px + 0.07, pz + 0.07, 0, ph - 0.06);
     }
     this.box(1.1, 0.012, 0.6, M('#6b4a2b', { rough: 1, po: 2 }), 0, 0.166, L.z1 + 0.4).castShadow = false;
     const walk = this.mesh(new THREE.PlaneGeometry(1.4, 4.2), M('#ffffff', { map: TEX.concrete, po: 2 }), 0, 0.015, -8.1);
@@ -1170,12 +1188,13 @@ export class World {
       const { x0, x1, z0, z1 } = room.rect;
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       const size = Math.max(x1 - x0, z1 - z0);
-      const light = new THREE.PointLight(L.bright ? '#fff1dc' : '#ffdcae', 0, size * 1.25 + 2, 1.6);
       const ry = (room.base ?? this.unitBase) - this.unitBase;
-      light.position.set(cx, ry + H - 0.35, cz);
-      light.userData.on = (room.id === 'hall' ? 9 : 15) * (L.lightMul || 1) * Math.max(1, size / 7);
-      this.cur.add(light);
-      room.light = light; // no shadows from room lamps: too slow on phones
+      // no light object per room: a small shared pool of lamps lights the lit rooms nearest the camera
+      room.lamp = {
+        x: cx, y: (room.base ?? this.unitBase) + H - 0.35, z: cz, dist: size * 1.25 + 2,
+        on: (room.id === 'hall' ? 9 : 15) * (L.lightMul || 1) * Math.max(1, size / 7),
+        color: L.bright ? '#fff1dc' : '#ffdcae',
+      };
       room.bulbMat = new THREE.MeshStandardMaterial({ color: '#fff7e6', emissive: '#ffe2b0', emissiveIntensity: 0, roughness: 0.4 });
       this.mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.08, 18), room.bulbMat, cx, ry + H - 0.04, cz, this.cur, false).castShadow = false;
       this.mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10), M('#c9a64a', { metal: 0.7, rough: 0.3 }), cx, ry + H - 0.005, cz).castShadow = false;
@@ -1860,7 +1879,7 @@ export class World {
   }
   /** Ceiling height above a point (Infinity outside the house). */
   ceilAt(x, z, y) {
-    if (!this.isInside(x, z)) return Infinity;
+    if (!this.isInside(x, z) || y >= HOUSE.top - 0.3) return Infinity; // outside, or up on the roof
     const lv = this.levels || [];
     // the stairwell is open all the way to the top floor's ceiling
     if (this.hole && lv.length > 1 && pointInRect(x, z, this.hole, 0.3)) return lv[lv.length - 1].base + lv[lv.length - 1].wallH;
@@ -1877,11 +1896,41 @@ export class World {
     }
     return L;
   }
+  /**
+   * Collision rects overlapping an area, from a 2 m grid (rebuilt when the rect list changes), so a check
+   * only looks at what's nearby instead of every rect in the map.
+   */
+  near(x0, z0, x1, z1) {
+    const C = 2;
+    if (this._grid === undefined || this._gridRef !== this.rects || this._gridN !== this.rects.length) {
+      this._grid = new Map(); this._gridRef = this.rects; this._gridN = this.rects.length;
+      for (const r of this.rects) {
+        const i0 = Math.floor(r.x0 / C), i1 = Math.floor(r.x1 / C), j0 = Math.floor(r.z0 / C), j1 = Math.floor(r.z1 / C);
+        for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+          const k = i * 100000 + j;
+          let cell = this._grid.get(k);
+          if (!cell) { cell = []; this._grid.set(k, cell); }
+          cell.push(r);
+        }
+      }
+    }
+    const q = (this._q = (this._q || 0) + 1), out = this._nearOut || (this._nearOut = []);
+    out.length = 0;
+    const i0 = Math.floor(Math.min(x0, x1) / C), i1 = Math.floor(Math.max(x0, x1) / C);
+    const j0 = Math.floor(Math.min(z0, z1) / C), j1 = Math.floor(Math.max(z0, z1) / C);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const cell = this._grid.get(i * 100000 + j);
+      if (!cell) continue;
+      for (const r of cell) if (r._q !== q) { r._q = q; out.push(r); }
+    }
+    return out.slice();
+  }
   /** Does rect r block someone with feet at feetY who is `height` tall (crouching = shorter)? */
   blocks(r, feetY, height = 1.7) { return r.active && !r.door && r.h > feetY + 0.36 && r.y0 < feetY + height; }
   resolveCircle(p, rad, feetY, height = 1.7) {
+    const nr = this.near(p.x - rad - 1, p.z - rad - 1, p.x + rad + 1, p.z + rad + 1);
     for (let it = 0; it < 2; it++) {
-      for (const r of this.rects) {
+      for (const r of nr) {
         if (!this.blocks(r, feetY, height)) continue;
         const push = circleRect(p.x, p.z, rad, r);
         if (push) { p.x += push[0]; p.z += push[1]; }
@@ -1920,11 +1969,12 @@ export class World {
    * Each part is pushed out of anything at its own height; steps you can walk up don't block.
    */
   resolveBody(p, feetY, parts) {
+    const nr = this.near(p.x - 1.5, p.z - 1.5, p.x + 1.5, p.z + 1.5);
     for (let it = 0; it < 2; it++) {
       for (const pt of parts) {
         const c = { x: p.x + pt.dx, z: p.z + pt.dz };
         const y0 = feetY + pt.y0, y1 = feetY + pt.y1;
-        for (const r of this.rects) {
+        for (const r of nr) {
           if (!r.active || r.door || r.h <= feetY + 0.36 || r.h <= y0 || r.y0 >= y1) continue;
           const push = circleRect(c.x, c.z, pt.r, r);
           if (push) { c.x += push[0]; c.z += push[1]; }
@@ -1960,7 +2010,7 @@ export class World {
 
   /** Is there something above a crouching player that would hit their head if they stood up? */
   headBlocked(x, z, rad, feetY) {
-    for (const r of this.rects) {
+    for (const r of this.near(x - rad, z - rad, x + rad, z + rad)) {
       if (!r.active || r.h <= feetY + 0.36 || r.y0 < feetY + 1.0 || r.y0 >= feetY + 1.7) continue;
       if (circleOverlapsRect(x, z, rad * 0.95, r)) return true;
     }
@@ -1968,7 +2018,7 @@ export class World {
   }
   groundAt(x, z, rad, feetY) {
     let g = 0;
-    for (const r of this.rects) {
+    for (const r of this.near(x - rad, z - rad, x + rad, z + rad)) {
       if (!r.active || r.h > feetY + 0.36 || r.h <= g || r.h > 90) continue;
       if (circleOverlapsRect(x, z, rad * 0.6, r)) g = r.h;
     }
@@ -1979,7 +2029,7 @@ export class World {
   /** Line of sight at height (base + yRel), blocked by walls / closed doors / tall furniture. */
   losBlocked(x1, z1, x2, z2, yRel = 1.3, base = 0, ignoreX, ignoreZ, glass = false) {
     const y = base + yRel;
-    for (const r of this.rects) {
+    for (const r of this.near(x1, z1, x2, z2)) {
       if (!r.active || r.h < y || r.y0 > y) continue;
       if (ignoreX !== undefined && pointInRect(ignoreX, ignoreZ, r, 0.05)) continue; // the thing the target sits on
       const t = segRectT(x1, z1, x2, z2, r);
@@ -2017,7 +2067,7 @@ export class World {
   cameraClip(x1, y1, z1, x2, y2, z2, feetY = 0) {
     let t = 1;
     const lo = Math.min(y1, y2) - 0.2, hi = Math.max(y1, y2) + 0.2;
-    for (const r of this.rects) {
+    for (const r of this.near(Math.min(x1, x2) - 0.2, Math.min(z1, z2) - 0.2, Math.max(x1, x2) + 0.2, Math.max(z1, z2) + 0.2)) {
       if (!r.active || r.h - r.y0 < 1.4 || r.h < lo || r.y0 > hi) continue;
       const tt = segRectT(x1, z1, x2, z2, r, 0.18);
       if (tt >= 0 && tt < t) t = tt;
@@ -2040,7 +2090,7 @@ export class World {
     }
     if (it.kind === 'switch') {
       it.room.on = it.open;
-      it.room.light.intensity = it.open ? it.room.light.userData.on : 0;
+      this.lampT = 0; // re-pick which rooms get the lamps right away
       it.room.bulbMat.emissiveIntensity = it.open ? 2.2 : 0;
       it.toggle.rotation.x = it.open ? -0.5 : 0.5;
     }
@@ -2087,18 +2137,30 @@ export class World {
    * open doors, arches and the stairwell. null = camera is outside, show everything.
    */
   visibleRooms(x, y, z) {
-    if (!this.isInside(x, z)) return null;
-    const start = this.roomAt(x, z, y - 1.2) || this.roomAt(x, z, y - 0.4);
-    if (!start) return null;
-    const seen = new Set([start]);
-    const queue = [start];
+    // from outside (or up on the roof) you can only see in through windows and open outside doors
+    const outside = !this.isInside(x, z) || y > HOUSE.top + 0.2;
+    let start = null;
+    if (!outside) start = this.roomAt(x, z, y - 1.2) || this.roomAt(x, z, y - 0.4);
+    const seen = new Set();
+    const queue = [];
+    if (start) { seen.add(start); queue.push(start); }
+    else {
+      // rooms with a window, or with an open door to the outside
+      for (const r of this.rooms) if (r.windows > 0) { seen.add(r); queue.push(r); }
+      for (const p of this.portals) {
+        const isOpen = !p.door || Math.abs(p.door.angle) >= 0.12;
+        if (!isOpen) continue;
+        if (p.a === null && p.b && !seen.has(p.b)) { seen.add(p.b); queue.push(p.b); }
+        if (p.b === null && p.a && !seen.has(p.a)) { seen.add(p.a); queue.push(p.a); }
+      }
+    }
     while (queue.length) {
       const r = queue.shift();
       for (const p of this.portals) {
         if (p.door && Math.abs(p.door.angle) < 0.12) continue; // closed door
         const other = p.a === r ? p.b : p.b === r ? p.a : undefined;
         if (other === undefined) continue;
-        if (other === null) return null; // looking out an open outside door: show everything
+        if (other === null) { if (!outside) return null; continue; } // inside, looking out an open outside door: show everything
         if (!seen.has(other)) { seen.add(other); queue.push(other); }
       }
     }
@@ -2122,8 +2184,33 @@ export class World {
     this.navs.forEach((n, i) => n.setDynamicSegments(per[i], 0.3));
   }
 
+  /** How many room lamps the renderer carries (each one costs on every lit surface, on or off). */
+  lampCount() { return this.quality === 'low' ? 2 : this.quality === 'high' ? 6 : 4; }
+
+  /** Point the pooled lamps at the lit rooms nearest the camera. */
+  updateLamps(dt) {
+    const K = this.lampCount();
+    this.lampPool = this.lampPool || [];
+    while (this.lampPool.length < K) { const l = new THREE.PointLight('#ffdcae', 0, 8, 1.6); this.scene.add(l); this.lampPool.push(l); }
+    while (this.lampPool.length > K) { const l = this.lampPool.pop(); this.scene.remove(l); }
+    this.lampT = (this.lampT || 0) - dt;
+    if (this.lampT > 0) return;
+    this.lampT = 0.25;
+    const cam = this.cameraRef ? this.cameraRef.position : { x: 0, y: 1.6, z: -10 };
+    const lit = this.rooms.filter((r) => r.on && r.lamp)
+      .map((r) => ({ r, d: Math.hypot(r.lamp.x - cam.x, (r.lamp.y - cam.y) * 2, r.lamp.z - cam.z) }))
+      .sort((a, b) => a.d - b.d);
+    this.lampPool.forEach((l, i) => {
+      const e = lit[i];
+      if (!e) { l.intensity = 0; return; }
+      const lp = e.r.lamp;
+      l.position.set(lp.x, lp.y, lp.z); l.distance = lp.dist; l.color.set(lp.color); l.intensity = lp.on;
+    });
+  }
+
   update(dt) {
     if (this.navDirty) this.updateDoorNav();
+    this.updateLamps(dt);
     // a flashlight's shadow map only needs redrawing while that flashlight is on
     for (const L of [this.spot, this.dropLight, this.npcLight]) L.shadow.autoUpdate = L.intensity > 0;
     if (this.debris.length) this.updateDebris(dt);
