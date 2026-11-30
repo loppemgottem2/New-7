@@ -95,7 +95,7 @@ export class Intruder {
       const sm = this.stairMode;
       sm.t += dt;
       const pt = sm.pts[sm.i];
-      this.steer(pt.x, pt.z, Math.min(speed, 2.4), dt);
+      this.steer(pt.x, pt.z, Math.min(speed, 3.8), dt);
       if (Math.hypot(pt.x - this.x, pt.z - this.z) < 0.3) sm.i++;
       if (sm.i >= sm.pts.length || sm.t > 14) { this.stairMode = null; this.path = null; }
       return false;
@@ -534,7 +534,12 @@ export class Intruder {
     const w = this.game.world;
     const inGrid = (x, z) => x > PROP.x0 && x < PROP.x1 && z > PROP.z0 && z < PROP.z1;
     if (inGrid(gx, gz)) {
-      const lv = w.levelOf(gy ?? this.y);
+      let lv = w.levelOf(gy ?? this.y);
+      // someone partway up or down the spiral staircase: take the flight toward them
+      const myL = w.levelOf(this.y);
+      if (w.spiral && gy !== undefined && Math.abs(gy - this.y) > 0.6 && w.spiralHeights(gx, gz)) {
+        lv = clamp(myL + (gy > this.y ? 1 : -1), 0, (w.levels?.length || 1) - 1);
+      }
       const nav = w.navs[lv] || w.nav;
       // same floor and a clear straight line: run right at it (no path to follow, nothing to stutter on)
       if (!this.stairMode && lv === w.levelOf(this.y) && nav.lineFree(this.x, this.z, gx, gz)) {
@@ -877,6 +882,22 @@ export class Intruder {
             this.stop(); this.face(tgt.x, tgt.z, dt, 16);
             this.act('use'); this.pinT = 0.55; // the pin comes out
             g.hostFx('pin', this.x, this.z);
+            break;
+          }
+        }
+        // throw his weapon at you: you're nearly dead, or there's another one close by to grab right after
+        this.tossT = (this.tossT || 0) - dt;
+        if (held && held.kind === 'melee' && vis && d > 3 && d < 10 && Math.abs((tgt.y || 0) - this.y) < 1.5 && this.tossT <= 0 && this.cd <= 0) {
+          this.tossT = 1.2;
+          const spare = [...g.items.values()].find((it) => isWeaponType(it.type) && Math.hypot(it.x - this.x, it.z - this.z) < 6 && Math.abs(it.y - this.y) < 1.4 && !(it.container && !w.isContainerOpen(it.container)));
+          const low = (tgt.hp ?? 100) <= 35;
+          if ((low && Math.random() < 0.6) || (spare && Math.random() < 0.35)) {
+            this.stop(); this.face(tgt.x, tgt.z, dt, 20);
+            this.act('grenade'); this.cd = 0.9;
+            g.hostIntruderToss(this, tgt);
+            this.heldItem = null;
+            this.armGoal = spare ? spare.id : this.pickWeapon(); this.armT = 0; this.armBest = undefined; this.approach = null;
+            if (this.armGoal) { this.state = 'arm'; this.path = null; }
             break;
           }
         }

@@ -283,10 +283,33 @@ export class World {
     this.rects.push(r);
     return r;
   }
+  /**
+   * Collision for a fixed object: one box per visible part, exactly as big as that part (a bed's mattress
+   * and headboard each get their own box, so you stand on the mattress, not at headboard height).
+   * Parts that sit entirely inside a bigger part's box are skipped.
+   */
   solid(obj, pad = 0, extra = {}) {
     obj.updateMatrixWorld(true);
-    const b = new THREE.Box3().setFromObject(obj);
-    return this.addRectAbs(b.min.x - pad, b.min.z - pad, b.max.x + pad, b.max.z + pad, b.min.y, b.max.y, extra);
+    const boxes = [];
+    obj.traverse((o) => {
+      if (!o.isMesh || !o.visible) return;
+      if (o.material && o.material.transparent && o.material.opacity < 0.05) return; // invisible tap targets
+      const b = new THREE.Box3().setFromObject(o);
+      if (b.isEmpty()) return;
+      boxes.push(b);
+    });
+    boxes.sort((a, b) => (b.max.x - b.min.x) * (b.max.y - b.min.y) * (b.max.z - b.min.z) - (a.max.x - a.min.x) * (a.max.y - a.min.y) * (a.max.z - a.min.z));
+    const kept = [];
+    for (const b of boxes) {
+      if (kept.some((k) => k.min.x <= b.min.x + 0.01 && k.min.y <= b.min.y + 0.01 && k.min.z <= b.min.z + 0.01 && k.max.x >= b.max.x - 0.01 && k.max.y >= b.max.y - 0.01 && k.max.z >= b.max.z - 0.01)) continue;
+      kept.push(b);
+    }
+    let first = null;
+    for (const b of kept) {
+      const r = this.addRectAbs(b.min.x - pad, b.min.z - pad, b.max.x + pad, b.max.z + pad, b.min.y, b.max.y, extra);
+      first = first || r;
+    }
+    return first;
   }
   group(x, z, rotY = 0, parent = this.cur, y = 0) {
     const g = new THREE.Group();
@@ -460,7 +483,7 @@ export class World {
         arm.castShadow = false;
         this.box(0.35, 0.12, 0.25, pole, xx, 4.9, z + (z > 0 ? -0.9 : 0.9));
         this.box(0.28, 0.04, 0.18, bulb, xx, 4.83, z + (z > 0 ? -0.9 : 0.9)).castShadow = false;
-        this.addRect(xx - 0.12, z - 0.12, xx + 0.12, z + 0.12, 5);
+        this.addRect(xx - 0.1, z - 0.1, xx + 0.1, z + 0.1, 5);
       }
     }
   }
@@ -474,7 +497,7 @@ export class World {
     this.mesh(geo, leaf, x + 0.7 * s, 2.7 * s, z + 0.3 * s).scale.setScalar(0.75);
     this.mesh(geo, leaf, x - 0.6 * s, 2.8 * s, z - 0.4 * s).scale.setScalar(0.7);
     this.mesh(geo, leaf, x, 4.0 * s, z).scale.setScalar(0.65);
-    this.addRect(x - 0.25 * s, z - 0.25 * s, x + 0.25 * s, z + 0.25 * s, 99);
+    this.addRect(x - 0.2 * s, z - 0.2 * s, x + 0.2 * s, z + 0.2 * s, 99);
   }
 
   bush(x, z, s = 1) {
@@ -482,7 +505,7 @@ export class World {
     const m = M('#3d6b2e', { rough: 1 });
     this.mesh(g, m, x, 0.4 * s, z).scale.set(1.2, 0.8, 1);
     this.mesh(g, m, x + 0.5 * s, 0.35 * s, z + 0.1).scale.set(0.9, 0.7, 0.9);
-    this.addRect(x - 0.6 * s, z - 0.5 * s, x + 1.0 * s, z + 0.5 * s, 0.8 * s);
+    this.addRect(x - 0.55 * s, z - 0.45 * s, x + 0.9 * s, z + 0.45 * s, 0.75 * s);
   }
 
   car(x, z, rotY, color) {
@@ -657,6 +680,7 @@ export class World {
 
   buildHouse(spec) {
     this.clearHouse();
+    this.houseVersion = (this.houseVersion || 0) + 1; // physics rebuilds when this changes
     const L = LAYOUTS[spec.kind] || LAYOUTS.medium;
     this.houseSpec = { kind: L.kind, seed: spec.seed | 0 };
     // deterministic decoration randomness so every player builds the same house
@@ -965,7 +989,7 @@ export class World {
     this.box(4.4, 0.12, 2.0, trim, 0, Math.min(L.wallH, 2.75), L.z1 + 0.95);
     for (const px of [-2.0, 2.0]) {
       this.box(0.14, Math.min(L.wallH, 2.75) - 0.15, 0.14, trim, px, (Math.min(L.wallH, 2.75) + 0.1) / 2, pz);
-      this.addRectAbs(px - 0.09, pz - 0.09, px + 0.09, pz + 0.09, 0, 99);
+      this.addRectAbs(px - 0.07, pz - 0.07, px + 0.07, pz + 0.07, 0, 99);
     }
     this.box(1.1, 0.012, 0.6, M('#6b4a2b', { rough: 1, po: 2 }), 0, 0.166, L.z1 + 0.4).castShadow = false;
     const walk = this.mesh(new THREE.PlaneGeometry(1.4, 4.2), M('#ffffff', { map: TEX.concrete, po: 2 }), 0, 0.015, -8.1);
@@ -1218,6 +1242,7 @@ export class World {
     for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.box(0.07, 2.2, 0.07, wood, px * (w / 2 + 0.02), 1.1, pz * (l / 2 - 0.02), g);
     this.box(w + 0.12, 0.08, l, wood, 0, 2.2, 0, g);
     this.box(w + 0.1, 0.5, 0.02, cloth, 0, 1.95, -l / 2, g).castShadow = false;
+    this.solid(g); // the posts are solid too
   }
 
   // ---------------- reusable fixtures
@@ -1320,7 +1345,7 @@ export class World {
     for (let i = 1; i < 6; i++) this.box(W - 0.04, 0.008, 0.006, dark, 0, by - BH / 2 + (BH * i) / 6, 0.024, g);
     for (const sx of [-W / 2, W / 2]) this.box(0.03, BH + 0.03, 0.03, frame, sx, by, 0.015, g);
     for (const sy of [by - BH / 2, by + BH / 2]) this.box(W + 0.03, 0.03, 0.03, frame, 0, sy, 0.015, g);
-    this.solid(g, 0.02);
+    this.solid(g);
     const spot = (lx, ly, lz, hang) => {
       g.updateMatrixWorld(true);
       const p = new THREE.Vector3(lx, ly, lz).applyMatrix4(g.matrixWorld);
@@ -1590,7 +1615,7 @@ export class World {
     this.box(0.03, 0.5, 0.04, M('#9aa0a6', { metal: 0.8, rough: 0.3 }), -w + 0.08, 1.15, 0.045, pivot, false);
     this.box(w - 0.02, 0.01, 0.052, M('#b8bcc2'), -(w - 0.01) / 2, 1.38, 0, pivot, false);
     g.updateMatrixWorld(true);
-    this.addRect(x - w / 2, z - d / 2, x + w / 2, z + d / 2 + 0.05, h);
+    this.addRect(x - w / 2, z - d / 2, x + w / 2, z + d / 2, h);
     const front = new THREE.Vector3(0, 1.1, d / 2 + 0.06).applyMatrix4(g.matrixWorld);
     const it = { id: 'fridge', kind: 'cab', name: 'Fridge', pos: front, size: 'm', open: false, pivot, angle: 0, openAngle: 1.95, light: this.fridgeInner };
     this.inter.set('fridge', it);

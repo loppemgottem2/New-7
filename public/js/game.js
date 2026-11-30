@@ -1,6 +1,6 @@
 // Core gameplay: local player, host-authoritative simulation, replication, items, grenades, waves.
 import * as THREE from 'three';
-import { PLAYER_SPAWN, HOUSE, HOUSE_KINDS, furnShape, snapQuarter } from './world.js';
+import { PLAYER_SPAWN, HOUSE, HOUSE_KINDS, furnShape } from './world.js';
 import { buildHumanoid, animateRig, startAction, setHeld, setFirstPerson, disposeRig, flashRig, DEFAULT_LOOK } from './character.js';
 import { ITEMS, FIST, isWeapon, makeItemMesh, makeGroundItem, makeHangingItem } from './items.js';
 import { Intruder, TYPES, TYPE_CODES } from './ai.js';
@@ -8,6 +8,7 @@ import { HOTBAR, BAG } from './ui.js';
 import { sfx, setAmbience } from './audio.js';
 import { clamp, damp, angDamp, rand, pick, circleRect, disposeTree } from './util.js';
 import { BREAKS_WINDOWS, BREAKS_BOARDS } from './windows.js';
+import { FurniturePhysics } from './furnphys.js';
 import { capsuleHitsRig, sphereHitsRig, startRagdoll, updateRagdoll, stopRagdoll, limbCapsules } from './physics.js';
 
 const PART_MUL = { head: 1.6, torso: 1.0, arm: 0.75, leg: 0.8 };
@@ -50,6 +51,7 @@ export class Game {
     this.onExit = onExit;
     this.running = false;
     this.fx = [];
+    this.fphys = new FurniturePhysics(world); // host-side rigid bodies for the movable furniture
     // falling window chunks: glass tinkles, wood knocks
     world.onDebrisHit = (ch, p) => { if (this.me) sfx.chunk(ch.rest === 'flat' ? 'glass' : 'wood', this.me.pos.distanceTo(p)); };
     hud.onSlot = (i) => this.selectSlot(i);
@@ -207,9 +209,8 @@ export class Game {
 
   becomeHost() {
     for (const i of this.intruders.values()) i.resumeAsHost();
-    for (const f of this.world.furniture) {
-      if (f.state === 'flying') { f.state = 'rest'; f.vx = f.vy = f.vz = 0; f.y = this.world.groundAt(f.x, f.z, f.rad, f.y + 0.3); }
-    }
+    // pick the furniture up where the old host left it (a moving piece keeps moving)
+    this.fphys.placeAll();
     if ((this.phase === 'won' || this.phase === 'lost') && this.phaseT <= 0) this.phaseT = 3;
     if (!this.world.houseSpec) this.startRound();
     this.gotFull = true;
@@ -437,10 +438,10 @@ export class Game {
     const out = [];
     const me = this.me;
     const held = me.sel >= 0 ? me.inv[me.sel]?.type : null;
-    if (!me.dead) out.push({ id: this.myId, x: me.pos.x, y: me.pos.y, z: me.pos.z, vx: me.vx, vz: me.vz, dead: false, weapon: isWeapon(held), flashlight: me.flashlight });
+    if (!me.dead) out.push({ id: this.myId, x: me.pos.x, y: me.pos.y, z: me.pos.z, vx: me.vx, vz: me.vz, dead: false, weapon: isWeapon(held), flashlight: me.flashlight, hp: me.hp });
     for (const r of this.remotes.values()) {
       if (!r.init || r.dead || this.time - r.lastT > 6) continue;
-      out.push({ id: r.id, x: r.x, y: r.y, z: r.z, vx: r.vx, vz: r.vz, dead: false, weapon: isWeapon(r.heldWanted), flashlight: r.flashlight });
+      out.push({ id: r.id, x: r.x, y: r.y, z: r.z, vx: r.vx, vz: r.vz, dead: false, weapon: isWeapon(r.heldWanted), flashlight: r.flashlight, hp: r.hp ?? 100 });
     }
     this._aiCache = out;
     this._aiCacheT = this.time;
@@ -564,6 +565,20 @@ export class Game {
     if (part.hp <= 0) this.bcast({ e: 'wbrk', w: wi, p: pi, dx: clamp(dx, -1, 1), dz: clamp(dz, -1, 1) });
     else this.bcast({ e: 'whitfx', w: wi, p: pi, from });
     return true;
+  }
+
+  /** The Neighbor throws the weapon in his hand at a player (spinning, like a player's throw). */
+  hostIntruderToss(intr, tgt) {
+    const type = intr.heldItem;
+    if (!type) return;
+    const sx = intr.x + Math.sin(intr.rot) * 0.4, sz = intr.z + Math.cos(intr.rot) * 0.4, sy = intr.y + 1.5;
+    const spread = (1 - intr.diff) * 0.6;
+    const tx = tgt.x + (tgt.vx || 0) * 0.35 + rand(-spread, spread), tz = tgt.z + (tgt.vz || 0) * 0.35 + rand(-spread, spread);
+    const dx = tx - sx, dz = tz - sz, d = Math.max(0.5, Math.hypot(dx, dz));
+    const t = clamp(d / 14, 0.18, 0.8);
+    const vy = ((tgt.y || 0) + 1.1 - sy + 0.5 * 14 * t * t) / t;
+    const id = this.newId('t');
+    this.bcast({ e: 'gren', id, it: type, lit: 0, x: +sx.toFixed(2), y: +sy.toFixed(2), z: +sz.toFixed(2), vx: +(dx / t).toFixed(2), vy: +vy.toFixed(2), vz: +(dz / t).toFixed(2), owner: intr.id, fuse: null });
   }
 
   /** The Neighbor lobs a grenade he's holding at a player. */
@@ -726,7 +741,8 @@ export class Game {
       i.hostUpdate(dt);
       if (i.removed) { i.dispose(); this.intruders.delete(id); }
     }
-    for (const f of this.world.furniture) this.stepFurniture(f, dt);
+    this.fphys.step(dt);
+    for (const f of this.world.furniture) if (f.state === 'flying') this.furnHitPlayers(f);
     // snapshots
     if (this.online) {
       this.snapT -= dt;
@@ -743,147 +759,43 @@ export class Game {
     }
   }
 
-  stepFurniture(f, dt) {
-    const w = this.world;
-    if (f.state !== 'flying') return;
-    f.dirty = true;
-    const steps = 3, h = dt / steps;
-    for (let s = 0; s < steps; s++) {
-      const sh = furnShape(f);
-      f.vy -= 9.8 * h;
-      const p = { x: f.x + f.vx * h, z: f.z + f.vz * h };
-      // walls (bounce off with some energy loss)
-      for (const r of w.rects) {
-        if (!r.active || r.h <= f.y + 0.1 || r.y0 >= f.y + sh.height) continue;
-        const push = circleRect(p.x, p.z, sh.rad, r);
-        if (push) {
-          p.x += push[0]; p.z += push[1];
-          const len = Math.hypot(push[0], push[1]) || 1;
-          const nx = push[0] / len, nz = push[1] / len;
-          const vn = f.vx * nx + f.vz * nz;
-          if (vn < 0) {
-            const spd = Math.hypot(f.vx, f.vz);
-            f.vx -= 1.35 * vn * nx; f.vz -= 1.35 * vn * nz;
-            f.vx *= 0.6; f.vz *= 0.6;
-            f.sx += (Math.random() - 0.5) * spd; f.sz += (Math.random() - 0.5) * spd;
-            if (spd > 4) this.hostFx('crash', f.x, f.z);
-          }
-        }
-      }
-      w.doorPush(p, sh.rad * 0.8, f.y, f.y + sh.height);
-      // other furniture: knock it and bounce
-      for (const o of w.furniture) {
-        if (o === f) continue;
-        const os = furnShape(o);
-        if (f.y > o.y + os.height || o.y > f.y + sh.height) continue;
-        const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = sh.rad + os.rad;
-        if (d >= min || d < 1e-4) continue;
-        const nx = dx / d, nz = dz / d, ov = min - d;
-        const share = o.mass / (o.mass + f.mass);
-        p.x += nx * ov * share;
-        const vn = f.vx * nx + f.vz * nz;
-        if (vn < 0) {
-          f.vx -= 1.3 * vn * nx; f.vz -= 1.3 * vn * nz;
-          if (o.state === 'rest' && Math.abs(vn) > 2.5) this.launchFurniture(o, -nx * Math.abs(vn) * 0.5 * (f.mass / o.mass), 1.2, -nz * Math.abs(vn) * 0.5 * (f.mass / o.mass), Math.abs(vn));
-          f.vx *= 0.7; f.vz *= 0.7;
-        }
-        p.z += nz * ov * share;
-      }
-      f.x = p.x; f.z = p.z;
-      f.y += f.vy * h;
-      const ceil = w.ceilAt(f.x, f.z, f.y + 0.1);
-      if (f.y + sh.height > ceil - 0.05) { f.y = ceil - 0.05 - sh.height; f.vy = -Math.abs(f.vy) * 0.3; }
-      const ground = this.furnGround(f, sh);
-      if (f.y <= ground) {
-        f.y = ground;
-        if (f.vy < -3) {
-          f.vy = -f.vy * 0.25;
-          f.sx = f.sx * 0.6 + (Math.random() - 0.5) * 3; f.sz = f.sz * 0.6 + (Math.random() - 0.5) * 3;
-          this.hostFx('crash', f.x, f.z);
-        } else f.vy = 0;
-        f.vx *= 0.78; f.vz *= 0.78;
-      }
-      // hit players
-      const spd = Math.hypot(f.vx, f.vy, f.vz);
-      if (!f.hit && spd > 3.5) {
-        for (const pl of this.aiPlayers()) {
-          const d = Math.hypot(pl.x - f.x, pl.z - f.z);
-          if (d > sh.rad + 1.2) continue;
-          const rig = this.playerRig(pl.id);
-          const hitLimb = rig ? sphereHitsRig(new THREE.Vector3(f.x, f.y + sh.lift, f.z), Math.max(sh.rad, sh.height * 0.45) * 0.85, rig)
-            : (d < sh.rad + 0.34 && f.y < pl.y + 1.8 && f.y + sh.height > pl.y + 0.1);
-          if (hitLimb) {
-            const dmg = clamp(f.mass * spd * 0.45, 8, 80);
-            this.hostDamagePlayer(pl.id, dmg, f.x, f.z, 'furniture');
-            this.hostFx('crash', f.x, f.z);
-            f.hit = true;
-            f.vx *= -0.25; f.vz *= -0.25;
-            f.sx += (Math.random() - 0.5) * 6; f.sz += (Math.random() - 0.5) * 6;
-            break;
-          }
-        }
-      }
-    }
+  /** A piece moving fast enough hurts whoever it hits (once per throw). */
+  furnHitPlayers(f) {
+    const spd = Math.hypot(f.vx, f.vy, f.vz);
+    if (f.hit || spd < 3.5) return;
     const sh = furnShape(f);
-    const ground = this.furnGround(f, sh);
-    const airborne = f.y > ground + 0.03;
-    // tumble freely; on the ground gravity rolls a tilted piece over onto whichever face is nearest
-    f.ry += f.spin * dt; f.rx += f.sx * dt; f.rz += f.sz * dt;
-    if (!airborne) {
-      const pull = (a) => { const t = snapQuarter(a); return (t - a) * 30; };
-      f.sx = (f.sx + pull(f.rx) * dt) * 0.9;
-      f.sz = (f.sz + pull(f.rz) * dt) * 0.9;
-      f.spin *= 0.88;
-      const still = Math.hypot(f.vx, f.vz) < 0.15 && Math.abs(f.vy) < 0.3 && Math.abs(f.sx) + Math.abs(f.sz) < 0.15
-        && Math.abs(snapQuarter(f.rx) - f.rx) + Math.abs(snapQuarter(f.rz) - f.rz) < 0.02;
-      if (still) this.settleFurniture(f);
+    for (const pl of this.aiPlayers()) {
+      const d = Math.hypot(pl.x - f.x, pl.z - f.z);
+      if (d > sh.rad + 1.2) continue;
+      const rig = this.playerRig(pl.id);
+      const hitLimb = rig ? sphereHitsRig(new THREE.Vector3(f.x, f.y + sh.lift, f.z), Math.max(sh.rad, sh.height * 0.45) * 0.85, rig)
+        : (d < sh.rad + 0.34 && f.y < pl.y + 1.8 && f.y + sh.height > pl.y + 0.1);
+      if (!hitLimb) continue;
+      this.hostDamagePlayer(pl.id, clamp(f.mass * spd * 0.45, 8, 80), f.x, f.z, 'furniture');
+      this.hostFx('crash', f.x, f.z);
+      f.hit = true;
+      break;
     }
-    f.tx = f.x; f.ty = f.y; f.tz = f.z;
   }
 
-  /** Highest surface under a furniture piece: floor, other resting furniture. */
-  furnGround(f, sh) {
-    let g = this.world.groundAt(f.x, f.z, sh.rad, f.y + 0.05);
-    for (const o of this.world.furniture) {
-      if (o === f || o.state !== 'rest') continue;
-      const os = furnShape(o);
-      if (Math.hypot(o.x - f.x, o.z - f.z) < Math.max(os.rad, sh.rad) * 0.8 && o.y + os.height <= f.y + 0.3) g = Math.max(g, o.y + os.height);
-    }
-    return g;
-  }
-
-  /** Physics went quiet: the piece sleeps exactly as it landed. */
-  settleFurniture(f) {
-    f.state = 'rest'; f.vx = f.vy = f.vz = 0; f.sx = f.sz = 0; f.spin = 0; f.hit = false;
-    f.y = this.furnGround(f, furnShape(f));
-    f.dirty = true;
-  }
-
+  /** Thrown, blasted or knocked over: the physics body takes it from here. */
   launchFurniture(f, vx, vy, vz, spinAmt = 4) {
     f.state = 'flying';
-    f.vx = vx; f.vy = vy; f.vz = vz;
-    f.spin = rand(-1, 1) * spinAmt; f.sx = rand(-1, 1) * spinAmt; f.sz = rand(-1, 1) * spinAmt;
+    this.fphys.ensure();
+    this.fphys.launch(f, vx, vy, vz, spinAmt);
     f.dirty = true;
   }
 
-  /** Host: a player walked into a piece: it gets a shove (velocity), lighter pieces move faster, tall ones can topple. */
+  /** Host: a player walked into a piece: it gets a shove. Lighter pieces move more; tall ones can tip over. */
   hostPushFurniture(f, dx, dz) {
     if (!f) return;
     const l = Math.hypot(dx, dz);
     if (l < 1e-5) return;
-    const k = clamp(26 / f.mass, 2.5, 8); // shove strength per meter of overlap
-    const sh = furnShape(f);
+    const k = clamp(26 / f.mass, 2.5, 8);
+    const dv = Math.min(l * k * 6, 2.6 * (6 / f.mass + 0.5));
     f.state = 'flying';
-    f.vx += (dx / l) * Math.min(l * k * 6, 2.6 * (6 / f.mass + 0.5));
-    f.vz += (dz / l) * Math.min(l * k * 6, 2.6 * (6 / f.mass + 0.5));
-    const sp = Math.hypot(f.vx, f.vz), cap = 3.2;
-    if (sp > cap) { f.vx *= cap / sp; f.vz *= cap / sp; }
-    // tall pieces get a little top-heavy torque from the push
-    if (sh.height > 1.0) {
-      const yawd = Math.atan2(dx, dz) - f.ry;
-      const t = l * 14 * (sh.height - 0.8);
-      f.sx += Math.cos(yawd) * t; f.sz -= Math.sin(yawd) * t;
-    }
+    this.fphys.ensure();
+    this.fphys.push(f, (dx / l) * dv, (dz / l) * dv);
     f.dirty = true;
   }
 
@@ -1571,7 +1483,22 @@ export class Game {
     if (g.item) {
       // thrown object: hurts an intruder it hits, then lands and becomes a normal item again
       const spd = Math.hypot(g.vx, g.vy, g.vz);
-      if (this.isHost && !g.hit && spd > 3.5) {
+      if (this.isHost && !g.hit && spd > 3.5 && this.intruders.has(g.owner)) {
+        // a weapon the Neighbor threw: it hurts players
+        const def = ITEMS[g.item];
+        for (const pl of this.aiPlayers()) {
+          if (Math.hypot(pl.x - g.x, pl.z - g.z) > 1.5) continue;
+          const rig = this.playerRig(pl.id);
+          const part = rig && sphereHitsRig(_v.set(g.x, g.y, g.z), def.hit ? 0.12 : 0.09, rig);
+          if (!part) continue;
+          const dmg = Math.round((def.kind === 'melee' ? def.dmg * 0.85 : 12) * (part === 'head' ? 1.4 : 1));
+          this.hostDamagePlayer(pl.id, dmg, g.x, g.z, 'neighbor');
+          this.hostFx('imp_' + (def.mat || 'fist'), pl.x, pl.z);
+          g.hit = true;
+          g.vx *= -0.25; g.vz *= -0.25;
+          break;
+        }
+      } else if (this.isHost && !g.hit && spd > 3.5) {
         const def = ITEMS[g.item];
         for (const i of this.intruders.values()) {
           if (!i.alive || Math.hypot(i.x - g.x, i.z - g.z) > 1.5) continue;

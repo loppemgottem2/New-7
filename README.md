@@ -82,11 +82,20 @@ Every house has one intruder: **the Neighbor**, an old to middle-aged man in a b
 - **Windows**: if a window is a much quicker way to you, he climbs through a broken one, or smashes his way through
   with any tool that breaks windows (boards need the hammer, axe, chainsaw or machete).
 - **Aim**: his swings aim up or down at you, the same way yours follow where you look.
+- **Throws his weapon** at you when you're nearly dead, or when there's another weapon close by he can grab right after.
+- **Stairs**: he runs up and down the mansion's spiral staircase to get to you, even if you're partway up it.
 - **Gives up** only once the chase is really on (he has his weapon and has seen you since): when you're far enough off
   his property, or when he's checked where he last saw you and where you were heading and searched without finding you: "GOOD JOB!" or
   "NEXT TIME!", then goes home and back to normal. Knock you out and it's "BYE BYE NOW!".
 - **Blocks**: hit him from the front and he often throws his forearm up level across his body as a guard and takes
   only half the damage.
+
+### Furniture physics
+
+Chairs, stools, boxes, lamps and the other movable pieces are real physics objects: push them and tall, light ones tip
+over on their edges; throw or blast them and they tumble, bounce off walls and land however they fall. Fixed
+furniture collides with each of its actual parts (a bed's mattress and headboard separately), never with an
+invisible box bigger than the object.
 
 ### Damage
 
@@ -170,6 +179,7 @@ public/js/game.js    player, host simulation, replication, items, grenades, wave
 public/js/ai.js      the Neighbor's behavior
 public/js/world.js   neighborhood, house, furniture, doors, lights, collision
 public/js/windows.js breakable windows, falling chunks, climbing through
+public/js/furnphys.js rigid-body physics for movable furniture (cannon-es, vendored in public/vendor)
 public/js/character.js  humanoids built from shapes + procedural animation
 public/js/items.js   item definitions, models, icons
 public/js/nav.js     A* pathfinding grid
