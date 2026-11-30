@@ -1400,7 +1400,7 @@ export class Game {
     // footsteps
     if (me.grounded && me.speed > 1) {
       me.stepT -= dt * me.speed;
-      if (me.stepT <= 0) { me.stepT = 1.6; sfx.step(this.world.roomAt(me.pos.x, me.pos.z, me.pos.y)?.floor || 'grass'); }
+      if (me.stepT <= 0) { me.stepT = 1.6; sfx.step(this.world.surfaceAt(me.pos.x, me.pos.z, me.pos.y)); }
     }
     // attack
     if ((inp.attackPressed || inp.attack) && !this.hud.inventoryOpen) this.tryAttack();

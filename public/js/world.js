@@ -212,6 +212,7 @@ export class World {
     this.scene = scene;
     this.quality = quality;
     this.rects = [];
+    this.surfaces = []; // outdoor ground types for footsteps: street, sidewalks, paths, porches, driveways
     this.breakWins = []; this.debris = [];
     this.rooms = [];
     this.inter = new Map();
@@ -427,6 +428,8 @@ export class World {
     const road = this.mesh(new THREE.PlaneGeometry(240, 8), M('#ffffff', { map: TEX.asphalt, rough: 0.95, po: 1 }), 0, 0.012, 0);
     road.rotation.x = -Math.PI / 2;
     road.castShadow = false;
+    this.surface(-120, 120, -4, 4, 'asphalt');
+    for (const z of [-5, 5]) this.surface(-120, 120, z - 1, z + 1, 'concrete');
     const yellow = M('#e8c23a', { rough: 0.8, po: 3 });
     for (let x = -118; x < 118; x += 6) {
       const d = this.mesh(new THREE.PlaneGeometry(3, 0.15), yellow, x, 0.016, 0);
@@ -552,6 +555,11 @@ export class World {
     dw.rotation.x = -Math.PI / 2; dw.castShadow = false;
     const walk = this.mesh(new THREE.PlaneGeometry(1.2, 4.5), M('#ffffff', { map: TEX.concrete, po: 2 }), 0.5, 0.014, D / 2 + 2.25, g);
     walk.rotation.x = -Math.PI / 2; walk.castShadow = false;
+    const fs = facing > 0 ? 1 : -1;
+    for (const [lx, lz, sw, sd] of [[-W / 2 + 1.8, D / 2 + 2.25, 3, 4.5], [0.5, D / 2 + 2.25, 1.2, 4.5]]) {
+      const cx = x + fs * lx, cz = z + fs * lz;
+      this.surface(cx - sw / 2, cx + sw / 2, cz - sd / 2, cz + sd / 2, 'concrete');
+    }
     g.updateMatrixWorld(true);
     this.addRect(x - W / 2, z - D / 2, x + W / 2, z + D / 2, 99);
   }
@@ -629,6 +637,7 @@ export class World {
       disposeTree(f.mesh);
     }
     this.rects = this.rects.filter((r) => !r.house);
+    this.surfaces = this.surfaces.filter((s) => !s.house);
     this.rooms = [];
     this.inter = new Map();
     this.furniture = [];
@@ -947,6 +956,11 @@ export class World {
     // porch
     const porch = this.box(4.2, 0.16, 1.8, M('#ffffff', { map: TEX.concrete }), 0, 0.08, L.z1 + 0.92);
     this.solid(porch);
+    // concrete underfoot: porch, front path, driveway, back patio
+    this.surface(-2.1, 2.1, L.z1, L.z1 + 1.82, 'concrete', true);
+    this.surface(-0.7, 0.7, -10.2, -6.0, 'concrete', true);
+    this.surface(L.x0 - 4.1, L.x0 - 0.7, -13.3, -6.0, 'concrete', true);
+    this.surface(-2.5, 2.5, L.z0 - 3.1, L.z0 - 0.1, 'concrete', true);
     const pz = L.z1 + 1.7;
     this.box(4.4, 0.12, 2.0, trim, 0, Math.min(L.wallH, 2.75), L.z1 + 0.95);
     for (const px of [-2.0, 2.0]) {
@@ -1912,6 +1926,18 @@ export class World {
       return true;
     }
     return false;
+  }
+  surface(x0, x1, z0, z1, kind, house = false) { this.surfaces.push({ x0, x1, z0, z1, kind, house }); }
+  /** What's underfoot here: the room's floor inside, otherwise street, concrete or grass. */
+  surfaceAt(x, z, y) {
+    const r = this.roomAt(x, z, y);
+    if (r) return r.floor;
+    // later entries (paths on top of the lawn, the house's own concrete) win
+    for (let i = this.surfaces.length - 1; i >= 0; i--) {
+      const s = this.surfaces[i];
+      if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.kind;
+    }
+    return 'grass';
   }
   /** Is this point (on a wall) inside a window opening that isn't boarded up? */
   throughWindow(x, z, y) {

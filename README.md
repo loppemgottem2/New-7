@@ -78,7 +78,8 @@ Every house has one intruder: **the Neighbor**, an old to middle-aged man in a b
 - **Windows**: if a window is a much quicker way to you, he climbs through a broken one, or smashes his way through
   with any tool that breaks windows (boards need the hammer, axe, chainsaw or machete).
 - **Aim**: his swings aim up or down at you, the same way yours follow where you look.
-- **Gives up** when you're far enough off his property, he's run far enough, or he's lost you: "GOOD JOB!" or
+- **Gives up** (only once the chase is really on: he has his weapon and has seen you since) when you're far enough off
+  his property, he's run far enough, or he's lost you: "GOOD JOB!" or
   "NEXT TIME!", then goes home and back to normal. Knock you out and it's "BYE BYE NOW!".
 - **Blocks**: hit him from the front and he often throws his forearm up level across his body as a guard and takes
   only half the damage.
@@ -126,6 +127,11 @@ in its frame: "It's locked." The Neighbor unlocks doors on his way through when 
 
 Items spawn around the house: grenades, a first aid kit, sodas in the fridge, a kitchen knife, a frying pan and a flashlight.
 Outside you'll find a broom, rake, shovel, baseball bat and golf club.
+
+### Footsteps
+
+Footsteps match what you walk on: grass, the asphalt street, concrete sidewalks, paths, porches, driveways and
+patios, and each floor inside (wood, tile, carpet, marble, concrete).
 
 ### Time of day
 

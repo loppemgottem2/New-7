@@ -289,7 +289,25 @@ export const sfx = {
     if (!ctx) return;
     const d = out(1, 0, 0.25);
     const g = jitter(0.12, 0.25);
-    if (surface === 'grass') { noise({ type: 'bandpass', f: jitter(2200), q: 0.7, dur: 0.09, gain: g * 0.7, attack: 0.01, dest: d }); return; }
+    if (surface === 'grass') {
+      // soft swish of blades and a muffled thud
+      noise({ type: 'bandpass', f: jitter(2200), q: 0.7, dur: 0.09, gain: g * 0.55, attack: 0.012, dest: d });
+      noise({ type: 'lowpass', f: 260, dur: 0.06, gain: g * 0.45, dest: d });
+      return;
+    }
+    if (surface === 'asphalt') {
+      // gritty scuff of a shoe on road grit, a dull low knock
+      noise({ type: 'bandpass', f: jitter(1500), q: 1.1, dur: 0.045, gain: g * 0.85, dest: d });
+      noise({ type: 'highpass', f: 4500, dur: 0.03, gain: g * 0.25, dest: d });
+      noise({ type: 'lowpass', f: 380, dur: 0.05, gain: g * 0.6, dest: d });
+      return;
+    }
+    if (surface === 'concrete') {
+      // a hard, clean heel click on sidewalk and paths
+      noise({ type: 'bandpass', f: jitter(3000), q: 2.5, dur: 0.02, gain: g * 1.05, dest: d });
+      noise({ type: 'lowpass', f: 550, dur: 0.045, gain: g * 0.7, dest: d });
+      return;
+    }
     if (surface === 'carpet' || surface === 'carpet2') { noise({ type: 'lowpass', f: 450, dur: 0.07, gain: g * 0.8, dest: d }); return; }
     if (surface === 'tile' || surface === 'marble' || surface === 'bathTile' || surface === 'concrete' || surface === 'dirtyTile') {
       noise({ type: 'bandpass', f: jitter(2600), q: 2, dur: 0.025, gain: g, dest: d });

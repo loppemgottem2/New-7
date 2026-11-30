@@ -445,7 +445,7 @@ export class Intruder {
     if (this.state !== 'chase' && this.state !== 'arm' && this.state !== 'search' && this.state !== 'window') this.say(SAY.spot);
     this.target = p.id; this.lastSeenT = 0; this.lastKnown = { x: p.x, z: p.z, y: p.y || 0 };
     this.lastVel = { x: p.vx || 0, z: p.vz || 0 };
-    this.chaseDist = 0; this.predicted = null; this.path = null; this.lockGoal = null; this.boardGoal = null;
+    this.chaseDist = 0; this.predicted = null; this.path = null; this.lockGoal = null; this.boardGoal = null; this.engaged = false; this.approach = null;
     this.game.hostFx('alert', this.x, this.z);
     if (weaponScore(this.heldItem) >= 45) { this.state = 'chase'; return; }
     this.armGoal = this.pickWeapon();
@@ -478,6 +478,40 @@ export class Intruder {
       best = it; bs = sc;
     }
     return best;
+  }
+
+  /** Can he pick this item up from where he stands? Close, in the same room, nothing solid in between. */
+  canReach(it) {
+    const w = this.game.world;
+    if (Math.hypot(it.x - this.x, it.z - this.z) > 1.25 || Math.abs(it.y - this.y) > 1.6) return false;
+    const ri = w.roomAt(it.x, it.z, it.y), rs = w.roomAt(this.x, this.z, this.y);
+    if ((ri && ri.id) !== (rs && rs.id)) return false;
+    return !w.losBlocked(this.x, this.z, it.x, it.z, 0.9, this.y, it.x, it.z);
+  }
+
+  /**
+   * Where to stand to pick an item up: a free spot in the item's own room within arm's reach and in
+   * plain view of it (so he never walks to the far side of a wall and reaches through it).
+   */
+  approachFor(it) {
+    if (this.approach && this.approach.id === it.id) return this.approach;
+    const w = this.game.world;
+    const room = w.roomAt(it.x, it.z, it.y);
+    const nav = w.navs[w.levelOf(it.y)] || w.nav;
+    let best = null, bd = Infinity;
+    for (const r of [0.45, 0.7, 0.95, 1.15]) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        const x = it.x + Math.cos(a) * r, z = it.z + Math.sin(a) * r;
+        if (!nav.isFreeWorld(x, z)) continue;
+        if (room && !(x > room.rect.x0 + 0.25 && x < room.rect.x1 - 0.25 && z > room.rect.z0 + 0.25 && z < room.rect.z1 - 0.25)) continue;
+        if (w.losBlocked(x, z, it.x, it.z, 0.9, room ? room.base : 0, it.x, it.z)) continue;
+        if (r < bd) { bd = r; best = { x, z }; }
+      }
+      if (best) break;
+    }
+    this.approach = { id: it.id, x: best ? best.x : it.x, z: best ? best.z : it.z, y: it.y };
+    return this.approach;
   }
 
   /** What he hits with: the held tool, a flashlight as a club, or his fist. */
@@ -670,13 +704,17 @@ export class Intruder {
       case 'getItem': {
         const it = g.items.get(this.itemGoal);
         if (!it || this.heldItem || (it.container && !w.isContainerOpen(it.container))) { this.state = 'wander'; break; }
-        if (Math.hypot(it.x - this.x, it.z - this.z) < 1.25 && Math.abs(it.y - this.y) < 1.6) {
+        if (this.canReach(it)) {
           this.stop();
           this.act('lift');
           g.bcast({ e: 'idel', id: it.id });
           this.heldItem = it.type;
           this.state = 'wander'; this.timer = 0;
-        } else this.navTo(it.x, it.z, this.def.walk * 1.4, dt, 99, 1.0, w.levelOf(it.y));
+        } else {
+          const ap = this.approachFor(it);
+          this.getT = (this.getT || 0) + dt;
+          if (this.navTo(ap.x, ap.z, this.def.walk * 1.4, dt, 99, 0.3, w.levelOf(it.y)) || this.getT > 25) { this.getT = 0; if (!this.canReach(it)) this.state = 'wander'; }
+        }
         break;
       }
       case 'lockDoor': {
@@ -718,20 +756,22 @@ export class Intruder {
         this.armT = (this.armT || 0) + dt;
         let it = g.items.get(this.armGoal);
         if (it) {
-          const dd = Math.hypot(it.x - this.x, it.z - this.z);
+          const ap0 = this.approachFor(it), dd = Math.hypot(ap0.x - this.x, ap0.z - this.z);
           if (this.armBest === undefined || dd < this.armBest - 0.3) { this.armBest = dd; this.armT = 0; }
         }
-        if (this.armT > 6) { this.armBest = undefined; this.state = 'chase'; this.path = null; break; }
-        if (!it) { this.armGoal = this.pickWeapon(); it = g.items.get(this.armGoal); if (!it) { this.state = 'chase'; break; } }
-        if (Math.hypot(it.x - this.x, it.z - this.z) < 1.25 && Math.abs(it.y - this.y) < 1.6) {
+        if (this.armT > 6) { this.armBest = undefined; this.state = 'chase'; this.path = null; this.engaged = false; this.chaseDist = 0; this.lastSeenT = 0; break; }
+        if (!it) { this.armGoal = this.pickWeapon(); it = g.items.get(this.armGoal); if (!it) { this.state = 'chase'; this.engaged = false; this.chaseDist = 0; this.lastSeenT = 0; break; } }
+        if (this.canReach(it)) {
           this.stop();
           if (this.heldItem) this.dropItem();
           this.act('lift');
           g.bcast({ e: 'idel', id: it.id });
           this.heldItem = it.type;
           this.armBest = undefined;
+          // armed: the chase (and anything that could end it) starts fresh from here
           this.state = 'chase'; this.path = null; this.cd = 0.3;
-        } else this.runTo(it.x, it.z, it.y, RUN, dt, 1.0);
+          this.engaged = false; this.chaseDist = 0; this.lastSeenT = 0; this.predicted = null;
+        } else { const ap = this.approachFor(it); this.runTo(ap.x, ap.z, ap.y, RUN, dt, 0.3); }
         break;
       }
       case 'window': {
@@ -772,9 +812,11 @@ export class Intruder {
         const tgt = this.targetPlayer();
         if (!tgt) { this.giveUp(this.hitT < 4 ? SAY.got : undefined); break; } // knocked out (or left)
         const vis = this.track(tgt);
+        if (vis) this.engaged = true; // seen you with his weapon in hand: the chase is on
         const before = { x: this.x, z: this.z };
-        // he gives up once you're far enough off his property, or he's run far enough
-        if (offProperty(tgt) > 14 || this.chaseDist > 110 || this.lastSeenT > 14) { this.giveUp(); break; }
+        // only once the chase is on: he gives up when you're far enough off his property, he's run far enough,
+        // or he's lost you for long enough (fetching his weapon doesn't count)
+        if (this.engaged && (offProperty(tgt) > 14 || this.chaseDist > 110 || this.lastSeenT > 14)) { this.giveUp(); break; }
         const d = Math.hypot(tgt.x - this.x, tgt.z - this.z);
         // grab a better weapon he runs past, then carry on
         this.grabT = (this.grabT || 0) - dt;
@@ -793,7 +835,7 @@ export class Intruder {
           this.stop(); this.face(tgt.x, tgt.z, dt, 16);
           if (this.cd <= 0) {
             this.act('grenade'); this.cd = 1.5; this.heldItem = null; g.hostIntruderGrenade(this, tgt);
-            this.armGoal = this.pickWeapon(); this.armT = 0; this.armBest = undefined;
+            this.armGoal = this.pickWeapon(); this.armT = 0; this.armBest = undefined; this.approach = null;
             if (this.armGoal) { this.state = 'arm'; this.path = null; }
           }
           break;
@@ -812,14 +854,15 @@ export class Intruder {
           } else { this.state = 'search'; this.timer = 0; }
           this.path = null;
         }
-        this.chaseDist += Math.hypot(this.x + (this.mvx || 0) - before.x, this.z + (this.mvz || 0) - before.z);
+        if (this.engaged) this.chaseDist += Math.hypot(this.x + (this.mvx || 0) - before.x, this.z + (this.mvz || 0) - before.z);
         break;
       }
       case 'search': {
         // look around where he lost you: a few nearby spots, turning to scan at each, before giving up
         const tgt = this.targetPlayer();
         if (this.track(tgt)) { this.state = 'chase'; this.path = null; this.searchPt = null; break; }
-        if (this.timer > 9) { this.searchPt = null; this.giveUp(); break; }
+        // looks a while before giving up; longer if he never got to chase you with his weapon
+        if (this.timer > (this.engaged ? 9 : 22)) { this.searchPt = null; this.giveUp(); break; }
         if (!this.searchPt) {
           const a = rand(0, Math.PI * 2), r = rand(1.5, 4);
           this.searchPt = { x: this.lastKnown.x + Math.cos(a) * r, z: this.lastKnown.z + Math.sin(a) * r, y: this.lastKnown.y, look: 0 };
