@@ -259,6 +259,22 @@ export const windowMethods = {
     this.debris = [];
   },
 
+  /** A point in a window opening where the glass (or post) there is gone and no board covers it. */
+  windowOpenAt(x, z, y) {
+    for (const win of this.breakWins) {
+      const along = win.axis === 'x' ? x : z, across = win.axis === 'x' ? z : x;
+      if (Math.abs(across - win.c) > 0.3 || along < win.a0 || along > win.a1) continue;
+      const yy = y - win.base;
+      if (yy < win.y0 || yy > win.y1) continue;
+      if (win.parts.some((p) => p.kind === 'board' && !p.broken)) return false;
+      const mid = (win.a0 + win.a1) / 2, ym = (win.y0 + win.y1) / 2;
+      // panes: 0 left-bottom, 1 left-top, 2 right-bottom, 3 right-top
+      const pane = (along < mid ? 0 : 2) + (yy < ym ? 0 : 1);
+      return win.parts[pane].broken;
+    }
+    return false;
+  },
+
   /**
    * The biggest gap in a window that a person can squeeze through (at least 0.55 m wide and 0.75 m
    * tall, starting at the sill), or null. Panes: 0 left-bottom, 1 left-top, 2 right-bottom, 3 right-top;

@@ -5,7 +5,7 @@ import { buildHumanoid, animateRig, startAction, setHeld, setFirstPerson, dispos
 import { ITEMS, FIST, isWeapon, makeItemMesh, makeGroundItem, makeHangingItem } from './items.js';
 import { Intruder, TYPES, TYPE_CODES } from './ai.js';
 import { HOTBAR, BAG } from './ui.js';
-import { sfx, setAmbience } from './audio.js';
+import { sfx, setAmbience, sawEngine } from './audio.js';
 import { clamp, damp, angDamp, rand, pick, circleRect, disposeTree } from './util.js';
 import { BREAKS_WINDOWS, BREAKS_BOARDS } from './windows.js';
 import { FurniturePhysics } from './furnphys.js';
@@ -119,6 +119,8 @@ export class Game {
 
   stop() {
     this.running = false;
+    for (const e of (this.saws || new Map()).values()) e.stop();
+    this.saws = new Map();
     this.hud.setEnabled(false);
     this.hud.clearWorldUI();
     this.hud.closeInventory();
@@ -274,7 +276,7 @@ export class Game {
         if (from === this.myId) return;
         const r = this.getRemote(from);
         r.tx = e.x; r.ty = e.y; r.tz = e.z; r.tyaw = e.yaw; r.speed = e.sp; r.hp = e.hp; r.dead = !!e.d;
-        r.flashlight = !!e.fl; r.heldWanted = e.h || null; r.lastT = this.time; r.spec = !!e.s; r.crouch = !!e.cr; r.pitch = +e.pt || 0;
+        r.flashlight = !!e.fl; r.sawOn = !!e.sw; r.heldWanted = e.h || null; r.lastT = this.time; r.spec = !!e.s; r.crouch = !!e.cr; r.pitch = +e.pt || 0;
         if (from === this.net?.hostId) this.lastHostT = this.time;
         if (!r.init) { r.init = true; r.x = e.x; r.y = e.y; r.z = e.z; r.yaw = e.yaw; }
         break;
@@ -344,6 +346,7 @@ export class Game {
       case 'give': {
         if (!host) return;
         const left = this.addToInventory(e.type, e.count || 1);
+        if (e.type === 'chainsaw' && e.lit && this.heldType() === 'chainsaw') this.me.sawOn = true;
         sfx.pickup();
         this.hud.toast(`Picked up ${ITEMS[e.type]?.name || e.type}`, '', 1500);
         if (left > 0) this.requestDrop(e.type, left);
@@ -464,7 +467,11 @@ export class Game {
     this.phase = 'intro';
     this.phaseT = 7;
     this.bcast({ e: 'house', spec });
-    for (const o of this.world.outsideItems) this.hostSpawnItem(o.type, o.x, o.y, o.z, { ry: o.ry });
+    // yard tools: the rake and shovel live in the tool room, and only rarely get left outside
+    for (const o of this.world.outsideItems) {
+      if ((o.type === 'rake' || o.type === 'shovel') && Math.random() > 0.15) continue;
+      this.hostSpawnItem(o.type, o.x, o.y, o.z, { ry: o.ry });
+    }
     this.spawnIntruders();
     // some lights were left on, some off
     for (const it of this.world.inter.values()) if (it.kind === 'switch' && Math.random() < 0.35) this.hostSetInter(it.id, true);
@@ -488,6 +495,7 @@ export class Game {
       this.me.inv.fill(null);
       this.me.sel = -1;
       this.me.flashlight = false;
+      this.me.sawOn = false;
       this.me.pending = null;
       this.me.swing = null;
       this.me.primed = null;
@@ -582,7 +590,7 @@ export class Game {
     const t = clamp(d / 14, 0.18, 0.8);
     const vy = ((tgt.y || 0) + 1.1 - sy + 0.5 * 14 * t * t) / t;
     const id = this.newId('t');
-    this.bcast({ e: 'gren', id, it: type, lit: 0, x: +sx.toFixed(2), y: +sy.toFixed(2), z: +sz.toFixed(2), vx: +(dx / t).toFixed(2), vy: +vy.toFixed(2), vz: +(dz / t).toFixed(2), owner: intr.id, fuse: null });
+    this.bcast({ e: 'gren', id, it: type, lit: type === 'chainsaw' && intr.lit ? 1 : 0, x: +sx.toFixed(2), y: +sy.toFixed(2), z: +sz.toFixed(2), vx: +(dx / t).toFixed(2), vy: +vy.toFixed(2), vz: +(dz / t).toFixed(2), owner: intr.id, fuse: null });
   }
 
   /** The Neighbor lobs a grenade he's holding at a player. */
@@ -622,7 +630,7 @@ export class Game {
         if (!it) return;
         if (it.container && !w.isContainerOpen(it.container)) return;
         this.bcast({ e: 'idel', id: m.id });
-        this.sendTo(from, { e: 'give', type: it.type, count: it.count });
+        this.sendTo(from, { e: 'give', type: it.type, count: it.count, lit: it.type === 'chainsaw' && it.lit ? 1 : 0 });
         break;
       }
       case 'drop': {
@@ -636,7 +644,7 @@ export class Game {
         const i = this.intruders.get(m.id);
         if (!i || !i.alive) return;
         const dmg = clamp(+m.dmg || 0, 0, 200);
-        i.damage(dmg, from, +m.x || 0, +m.z || 0, { ix: +m.ix || 0, iz: +m.iz || 0, part: m.part, knock: clamp(+m.knock || 0, 0, 1), len: clamp(+m.len || 0, 0, 1.5) });
+        i.damage(dmg, from, +m.x || 0, +m.z || 0, { ix: +m.ix || 0, iz: +m.iz || 0, part: m.part, knock: clamp(+m.knock || 0, 0, 1), len: clamp(+m.len || 0, 0, 1.5), saw: !!m.saw });
         if (this.online) this.bcast({ e: 'fx', k: 'imp_' + (m.mat || 'fist'), x: +i.x.toFixed(1), z: +i.z.toFixed(1), from });
         break;
       }
@@ -715,10 +723,8 @@ export class Game {
     this.intruders.set(id, new Intruder(this, id, 'neighbor', p.x, p.z, rand(0, 6.28), diff, room.base ?? w.unitBase));
     // the tool room: axe, machete and hammer hanging on the pegboard; chainsaw, a grenade and the
     // Neighbor's flashlight on the bench
-    ['axe', 'machete', 'hammer', 'chainsaw', 'grenade', 'flashlight'].forEach((type, i) => {
-      const s = w.toolSpots[i];
-      if (s) this.hostSpawnItem(type, s.x, s.y, s.z, { ry: s.ry, hang: s.hang });
-    });
+    // (the rake and the shovel hang there too)
+    for (const s of w.toolSpots) this.hostSpawnItem(s.tool, s.x, s.y, s.z, { ry: s.ry, hang: s.hang });
     // items for this house
     const inside = (s) => !!s.room;
     this.hostSpawnAtSpot('grenade', inside);
@@ -746,7 +752,16 @@ export class Game {
       if (i.removed) { i.dispose(); this.intruders.delete(id); }
     }
     this.fphys.step(dt);
-    for (const f of this.world.furniture) if (f.state === 'flying') this.furnHitPlayers(f);
+    for (const f of this.world.furniture) {
+      if (f.state !== 'flying') continue;
+      this.furnHitPlayers(f);
+      // heavy furniture flying into a window smashes through the glass and posts it hits
+      if (Math.hypot(f.vx, f.vy, f.vz) > 3.5) {
+        const sh = furnShape(f), cy = f.y + sh.lift;
+        const hw = this.world.windowHit(_v.set(f.x, cy, f.z), _v3.set(f.x + f.vx * 0.05, cy + f.vy * 0.05, f.z + f.vz * 0.05), Math.min(0.35, sh.rad * 0.7));
+        if (hw) { const l = Math.hypot(f.vx, f.vz) || 1; this.hostHitWindow(hw.w, hw.p, 'axe', f.vx / l, f.vz / l, null); }
+      }
+    }
     // snapshots
     if (this.online) {
       this.snapT -= dt;
@@ -862,6 +877,7 @@ export class Game {
     if (!this.running) return;
     this.me.sel = this.me.sel === i ? -1 : i;
     if (this.heldType() !== 'flashlight') this.me.flashlight = false;
+    if (this.heldType() !== 'chainsaw' && this.me.sawOn) { this.me.sawOn = false; sfx.sawStop(); }
     sfx.click();
     this.renderInv();
   }
@@ -878,6 +894,7 @@ export class Game {
       inv[a] = B; inv[b] = A;
     }
     if (this.heldType() !== 'flashlight') this.me.flashlight = false;
+    if (this.heldType() !== 'chainsaw' && this.me.sawOn) { this.me.sawOn = false; sfx.sawStop(); }
     this.renderInv();
   }
   dropSlot(i) {
@@ -885,6 +902,7 @@ export class Game {
     if (!s) return;
     this.me.inv[i] = null;
     if (this.heldType() !== 'flashlight') this.me.flashlight = false;
+    if (this.heldType() !== 'chainsaw' && this.me.sawOn) { this.me.sawOn = false; sfx.sawStop(); }
     this.renderInv();
     this.requestDrop(s.type, s.count);
   }
@@ -951,6 +969,12 @@ export class Game {
     if (me.cd > 0 || me.dead || me.pending) return;
     const type = this.heldType();
     const def = type ? ITEMS[type] : FIST;
+    if (def.motor) {
+      me.sawOn = !me.sawOn;
+      me.cd = 0.45;
+      if (me.sawOn) sfx.sawStart(); else sfx.sawStop();
+      return;
+    }
     switch (def.kind) {
       case 'melee':
         this.act(type ? 'swing' : 'punch');
@@ -1043,9 +1067,10 @@ export class Game {
       this.toHost({ a: 'gren', ...at, ...v, fuse: Math.max(0.05, me.primed.t) });
       me.primed = null;
     } else {
-      this.toHost({ a: 'toss', type, ...at, ...v, lit: type === 'flashlight' && me.flashlight });
+      this.toHost({ a: 'toss', type, ...at, ...v, lit: (type === 'flashlight' && me.flashlight) || (type === 'chainsaw' && !!me.sawOn) });
     }
     if (type === 'flashlight') me.flashlight = false;
+    if (type === 'chainsaw') me.sawOn = false;
     this.consumeSlot(slot);
   }
 
@@ -1076,6 +1101,54 @@ export class Game {
     const A = rig.handR.localToWorld(new THREE.Vector3(0, 0.02, 0));
     const B = rig.handR.localToWorld(new THREE.Vector3(0, -0.07, 0.01));
     return { A, B, r: 0.085 };
+  }
+
+  /** Your running chainsaw cuts whatever its bar touches: the Neighbor, window glass, posts and boards. */
+  updateSaw(dt) {
+    const me = this.me;
+    if (me.dead || !me.sawOn || this.heldType() !== 'chainsaw') return;
+    me.sawT = (me.sawT || 0) - dt;
+    if (me.sawT > 0) return;
+    me.sawT = 0.15;
+    const def = ITEMS.chainsaw;
+    const cap = this.weaponCapsule(me.rig, def);
+    for (const i of this.intruders.values()) {
+      if (!i.alive || Math.hypot(i.x - me.pos.x, i.z - me.pos.z) > 3) continue;
+      const part = capsuleHitsRig(cap.A, cap.B, cap.r + 0.02, i.rig);
+      if (!part) continue;
+      const dx = i.x - me.pos.x, dz = i.z - me.pos.z, d = Math.hypot(dx, dz) || 1;
+      this.toHost({ a: 'hit', id: i.id, dmg: Math.round(def.cut * (PART_MUL[part] || 1)), x: +me.pos.x.toFixed(2), z: +me.pos.z.toFixed(2), part, knock: 0, len: 0, ix: +(dx / d).toFixed(2), iz: +(dz / d).toFixed(2), mat: 'metal', saw: 1 });
+      me.sawCutT = 0.3;
+      if (!this.isHost) flashRig(i.rig);
+    }
+    const h = this.world.windowHit(cap.A, cap.B, cap.r);
+    if (h) {
+      const c = this.world.windowPartCenter(h.w, h.p), dx = c.x - me.pos.x, dz = c.z - me.pos.z, d = Math.hypot(dx, dz) || 1;
+      this.toHost({ a: 'whit', w: h.w, p: h.p, t: 'chainsaw', dx: +(dx / d).toFixed(2), dz: +(dz / d).toFixed(2) });
+      me.sawCutT = 0.3;
+    }
+  }
+
+  /** Engine noise for every running chainsaw: yours, other players', the Neighbor's, thrown or lying on the floor. */
+  updateSawSounds(dt) {
+    const me = this.me, here = me.pos, src = new Map();
+    const add = (key, x, y, z, rev) => src.set(key, { d: Math.hypot(x - here.x, y - here.y, z - here.z), rev });
+    me.sawCutT = Math.max(0, (me.sawCutT || 0) - dt);
+    if (me.sawOn && this.heldType() === 'chainsaw' && !me.dead) add('me', here.x, here.y, here.z, me.sawCutT > 0 ? 1 : 0);
+    for (const r of this.remotes.values()) if (r.sawOn && r.heldWanted === 'chainsaw' && !r.dead) add('r' + r.id, r.x, r.y, r.z, 0.2);
+    for (const i of this.intruders.values()) if (i.alive && i.lit && i.heldItem === 'chainsaw') add('n' + i.id, i.x, i.y, i.z, 0.5);
+    for (const it of this.items.values()) if (it.type === 'chainsaw' && it.lit) add('i' + it.id, it.x, it.y, it.z, 0.1);
+    for (const g of this.grenades.values()) if (g.item === 'chainsaw' && g.lit) add('g' + g.id, g.x, g.y, g.z, 0.6);
+    this.saws = this.saws || new Map();
+    for (const [k, e] of this.saws) if (!src.has(k)) { e.stop(); this.saws.delete(k); }
+    for (const [k, v] of src) {
+      if (v.d > 30) { const e = this.saws.get(k); if (e) { e.stop(); this.saws.delete(k); } continue; }
+      let e = this.saws.get(k);
+      if (!e) { e = sawEngine(); if (!e) continue; this.saws.set(k, e); }
+      e.update(v.d, v.rev);
+    }
+    // a running saw on the floor shudders
+    for (const it of this.items.values()) if (it.type === 'chainsaw' && it.lit) it.mesh.position.set(it.x + (Math.random() - 0.5) * 0.01, it.y + Math.random() * 0.008, it.z + (Math.random() - 0.5) * 0.01);
   }
 
   /** Check the local player's swing against intruder limbs every frame of the strike window. */
@@ -1458,8 +1531,22 @@ export class Game {
     for (let s = 0; s < steps; s++) {
       g.vy -= 14 * h;
       const p = { x: g.x + g.vx * h, z: g.z + g.vz * h };
+      // a heavy or metal object (or a grenade) flying into a window breaks the glass or post it hits
+      if (this.isHost && Math.hypot(g.vx, g.vy, g.vz) > 4) {
+        const def = g.item ? ITEMS[g.item] : null;
+        const hard = !g.item || (def && (def.kind === 'throw' || BREAKS_WINDOWS.has(def.mat) || ['medkit', 'flashlight'].includes(g.item)));
+        if (hard) {
+          const hw = w.windowHit(_v.set(g.x, g.y, g.z), _v3.set(p.x, g.y + g.vy * h, p.z), 0.08);
+          if (hw) {
+            const l = Math.hypot(g.vx, g.vz) || 1;
+            this.hostHitWindow(hw.w, hw.p, g.item || 'grenade', g.vx / l, g.vz / l, null);
+            g.vx *= 0.75; g.vz *= 0.75;
+          }
+        }
+      }
       for (const r of w.near(p.x - 0.4, p.z - 0.4, p.x + 0.4, p.z + 0.4)) {
         if (!r.active || r.h <= g.y || r.y0 > g.y + 0.1) continue;
+        if (r.wall && w.windowOpenAt(p.x, p.z, g.y)) continue; // flies on through the hole
         const push = circleRect(p.x, p.z, 0.07, r);
         if (push) {
           p.x += push[0]; p.z += push[1];
@@ -1495,7 +1582,7 @@ export class Game {
           const rig = this.playerRig(pl.id);
           const part = rig && sphereHitsRig(_v.set(g.x, g.y, g.z), def.hit ? 0.12 : 0.09, rig);
           if (!part) continue;
-          const dmg = Math.round((def.kind === 'melee' ? def.dmg * 0.85 : 12) * (part === 'head' ? 1.4 : 1));
+          const dmg = Math.round((def.motor && !g.lit ? 30 : def.kind === 'melee' ? def.dmg * 0.85 : 12) * (part === 'head' ? 1.4 : 1));
           this.hostDamagePlayer(pl.id, dmg, g.x, g.z, 'neighbor');
           this.hostFx('imp_' + (def.mat || 'fist'), pl.x, pl.z);
           g.hit = true;
@@ -1508,7 +1595,8 @@ export class Game {
           if (!i.alive || Math.hypot(i.x - g.x, i.z - g.z) > 1.5) continue;
           const part = sphereHitsRig(_v.set(g.x, g.y, g.z), def.hit ? 0.12 : 0.09, i.rig);
           if (!part) continue;
-          const dmg = Math.round((def.kind === 'melee' ? def.dmg * 0.85 : def.kind === 'throw' ? 15 : 10) * (part === 'head' ? 1.4 : 1));
+          const base = def.motor && !g.lit ? 30 : def.kind === 'melee' ? def.dmg * 0.85 : def.kind === 'throw' ? 15 : 10;
+          const dmg = Math.round(base * (part === 'head' ? 1.4 : 1));
           const dl = Math.hypot(g.vx, g.vz) || 1;
           i.damage(dmg, g.owner, g.x - g.vx / dl, g.z - g.vz / dl, { ix: g.vx / dl, iz: g.vz / dl, part, knock: def.knock || 0.1 });
           this.hostFx('imp_' + (def.mat || 'fist'), i.x, i.z);
@@ -1660,7 +1748,7 @@ export class Game {
       if (this.stateT <= 0) {
         this.stateT = STATE_RATE;
         const me = this.me;
-        this.net.relay('all', { e: 'p', x: +me.pos.x.toFixed(2), y: +me.pos.y.toFixed(2), z: +me.pos.z.toFixed(2), yaw: +me.bodyYaw.toFixed(2), sp: +me.speed.toFixed(1), hp: Math.round(me.hp), d: me.dead ? 1 : 0, h: this.heldType() || '', fl: me.flashlight ? 1 : 0, s: me.spec ? 1 : 0, cr: me.crouch ? 1 : 0, pt: +me.pitch.toFixed(2) });
+        this.net.relay('all', { e: 'p', x: +me.pos.x.toFixed(2), y: +me.pos.y.toFixed(2), z: +me.pos.z.toFixed(2), yaw: +me.bodyYaw.toFixed(2), sp: +me.speed.toFixed(1), hp: Math.round(me.hp), d: me.dead ? 1 : 0, h: this.heldType() || '', fl: me.flashlight ? 1 : 0, sw: me.sawOn ? 1 : 0, s: me.spec ? 1 : 0, cr: me.crouch ? 1 : 0, pt: +me.pitch.toFixed(2) });
       }
       this.hbT -= dt;
       if (this.hbT <= 0) this.sendHeartbeat();
@@ -1675,6 +1763,8 @@ export class Game {
     for (const it of this.items.values()) it.mesh.visible = !it.container || this.world.isContainerOpen(it.container);
     this.renderMe(dt);
     this.updateSwing();
+    this.updateSaw(dt);
+    this.updateSawSounds(dt);
     this.updateFx(dt);
     this.updateCamera(dt);
     // indoors the sky light is blocked by the roof: dim ambient so rooms with the lights off are dark

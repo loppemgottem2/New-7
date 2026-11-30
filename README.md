@@ -72,9 +72,10 @@ Every house has one intruder: **the Neighbor**, an old to middle-aged man in a b
 - **Vision**: he only sees what's in front of him (about 115 degrees), never through walls (but through window glass,
   unless it's boarded up), and not far in the dark
   unless you have a flashlight on.
-- **Spotted on his property** (the house or the yard): "I FOUND YOU!" He goes for a weapon: a random pick that favors
-  the strong and the close (usually the tool room), but it can be the grenade, the hammer, a yard tool or even the
-  flashlight, which he swings like a club. He grabs a better weapon if he runs past one mid-chase. Getting a weapon always comes
+- **Spotted on his property** (the house or the yard): "I FOUND YOU!" He goes for the strongest weapon he can get (he'll
+  run back to the tool room for it rather than settle for something weak, and never takes the broom unless it's all
+  that's left), and grabs a good weapon lying right by him, like one he just threw at you. His chainsaw runs while
+  he's after you. He grabs a better weapon if he runs past one mid-chase. Getting a weapon always comes
   first (he never fights with his fists unless there's no weapon anywhere). Then he chases you at your running speed,
   unlocks doors and follows you out of the house. With a grenade he backs off if you're too close, pulls the pin and
   throws it, then goes for another weapon. Lose him and he runs to the last place he saw you, then on in the direction
@@ -119,8 +120,16 @@ hard as you do with the same weapon.
 
 ### The tool room
 
-Every house has a Tool Room with a workbench against a steel pegboard wall: the **axe**, **machete** and **hammer**
-hang on the pegboard; the **chainsaw**, a **grenade** and the Neighbor's **flashlight** lie on the bench.
+Every house has a Tool Room with a workbench against a steel pegboard wall: the **rake**, **axe**, **machete**,
+**hammer** and **shovel** hang on the pegboard; the **chainsaw**, a **grenade** and the Neighbor's **flashlight** lie on
+the bench. (The rake and shovel only rarely get left out in the yard.)
+
+### The chainsaw
+
+You hold it out in front with both hands. The action (sword) button pull-starts it or switches it off. While it runs
+you hear the engine, and it cuts whatever the bar touches on its own (no swinging needed): the Neighbor (he can't block
+it), window glass, posts and boards. Switched off it doesn't cut. Throw it while it's running and it hits hard and
+keeps running where it lands, engine and all; thrown while off it does much less.
 
 ### Breaking in through a window
 
@@ -131,6 +140,9 @@ the floor. Once there's a gap big enough to fit through (at least about 0.55 m w
 the sill up, for example two panes on one side plus the post between them), walk up to it, face it and
 press Jump to climb through. Higher windows work too if the sill is within jumping reach, like an upstairs
 window you can reach from a porch or stairs: hold Jump while you jump up to it.
+
+A thrown grenade, metal or hard tool, first aid kit or flashlight, or a flying piece of furniture, breaks the glass or
+post it hits and flies on through the hole.
 
 Boards the Neighbor nails over a window block it completely. Only the hammer, axe, chainsaw or machete knock them off
 (three hits each); other tools just thud off them.

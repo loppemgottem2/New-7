@@ -1403,20 +1403,21 @@ export class World {
     for (const sx of [-W / 2, W / 2]) this.box(0.03, BH + 0.03, 0.03, frame, sx, by, 0.015, g);
     for (const sy of [by - BH / 2, by + BH / 2]) this.box(W + 0.03, 0.03, 0.03, frame, 0, sy, 0.015, g);
     this.solid(g);
-    const spot = (lx, ly, lz, hang) => {
+    const spot = (lx, ly, lz, hang, tool) => {
       g.updateMatrixWorld(true);
       const p = new THREE.Vector3(lx, ly, lz).applyMatrix4(g.matrixWorld);
-      this.toolSpots.push({ x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), ry: rot, hang });
+      this.toolSpots.push({ x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), ry: rot, hang, tool });
     };
-    // hooks: a small steel peg under each hanging tool
-    for (const lx of [-W / 3, 0, W / 3]) {
+    // hooks: a small steel peg under each hanging tool (the long rake and shovel reach above the board)
+    ['rake', 'axe', 'machete', 'hammer', 'shovel'].forEach((tool, i) => {
+      const lx = -W / 2 + 0.14 + (i * (W - 0.28)) / 4;
       const peg = this.mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 6), steel, lx, H + 0.32, 0.05, g);
       peg.rotation.x = Math.PI / 2;
-      spot(lx, H + 0.26, 0.07, 1);
-    }
-    spot(-W / 4, H + 0.005, D / 2, 0);
-    spot(W / 4 + 0.1, H + 0.005, D / 2 + 0.05, 0);
-    spot(W / 4 - 0.22, H + 0.005, D / 2 - 0.12, 0);
+      spot(lx, H + 0.26, 0.07, 1, tool);
+    });
+    spot(-W / 4, H + 0.005, D / 2, 0, 'chainsaw');
+    spot(W / 4 + 0.1, H + 0.005, D / 2 + 0.05, 0, 'grenade');
+    spot(W / 4 - 0.22, H + 0.005, D / 2 - 0.12, 0, 'flashlight');
   }
   washer(x, z, rot) {
     const g = this.group(x, z, rot);

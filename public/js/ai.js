@@ -179,7 +179,8 @@ export class Intruder {
     if (!this.alive) return;
     // he sometimes throws an arm up and blocks a hit he sees coming (from the front)
     const facingHit = Math.abs(wrapAngle(Math.atan2(fx - this.x, fz - this.z) - this.rot)) < 1.3;
-    if (hit && !hit.blast && fromId && facingHit && this.downT <= 0 && this.blockCd <= 0 && Math.random() < 0.55 + this.diff * 0.2) {
+    // (a running chainsaw can't be blocked with an arm)
+    if (hit && !hit.blast && !hit.saw && fromId && facingHit && this.downT <= 0 && this.blockCd <= 0 && Math.random() < 0.55 + this.diff * 0.2) {
       this.blockCd = 0.7;
       this.act('block');
       this.hp -= amount * 0.5;
@@ -206,8 +207,10 @@ export class Intruder {
       this.die(fromId);
       return;
     }
-    // every hit staggers him (a split-second ragdoll); heavy hits can knock him over
-    if (hit && this.downT <= 0) {
+    // every hit staggers him (a split-second ragdoll); heavy hits can knock him over. A chainsaw's cut doesn't
+    // knock him away: it keeps biting while it touches him
+    if (hit && hit.saw) { this.kx -= dirx * kb * 0.9; this.kz -= dirz * kb * 0.9; }
+    else if (hit && this.downT <= 0) {
       const knockChance = blast ? 0.9 : (hit.knock || 0) * (0.6 + amount / 40);
       const down = Math.random() < knockChance;
       const dur = down ? rand(1.1, 1.8) : Math.min(0.9, 0.14 + force * 0.07);
@@ -387,7 +390,7 @@ export class Intruder {
     if (!this.heldItem) return;
     const w = this.game.world;
     const y = w.groundAt(this.x, this.z, 0.2, this.y + 0.3);
-    this.game.hostSpawnItem(this.heldItem, this.x + Math.sin(this.rot) * 0.4, y + 0.02, this.z + Math.cos(this.rot) * 0.4, { lit: this.heldItem === 'flashlight' && this.lit });
+    this.game.hostSpawnItem(this.heldItem, this.x + Math.sin(this.rot) * 0.4, y + 0.02, this.z + Math.cos(this.rot) * 0.4, { lit: (this.heldItem === 'flashlight' || this.heldItem === 'chainsaw') && this.lit });
     this.heldItem = null;
     this.lit = false;
   }
@@ -433,7 +436,8 @@ export class Intruder {
       this.lit = true;
       return;
     }
-    this.lit = false;
+    // his chainsaw: running while he's after you, off otherwise
+    this.lit = this.heldItem === 'chainsaw' && (this.state === 'chase' || this.state === 'window' || this.state === 'search');
     if (this.cd > 0) return;
     if (held.kind === 'heal') {
       // a first aid kit when he's hurt; a soda when he's a bit hurt, or now and then just because
@@ -486,13 +490,17 @@ export class Intruder {
    * picked at random but favoring the stronger and the closer ones (so usually something from the tool room).
    */
   pickWeapon(minScore = 0, skip = null) {
+    // the strongest weapon he can get, with only a little allowance for distance (he'll run back to the tool
+    // room for the axe rather than settle for something weak nearby); never the broom unless it's all there is
     const g = this.game, w = g.world;
-    const pool = [...g.items.values()].filter((it) => isWeaponType(it.type) && weaponScore(it.type) > minScore && it.id !== skip && !(it.container && !w.isContainerOpen(it.container)) && onProperty(it));
-    if (!pool.length) return null;
-    const wt = pool.map((it) => (weaponScore(it.type) ** 2) / (1 + Math.hypot(it.x - this.x, it.z - this.z) * 0.12 + Math.abs(it.y - this.y) * 0.3));
-    let t = Math.random() * wt.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < pool.length; i++) { t -= wt[i]; if (t <= 0) return pool[i].id; }
-    return pool[pool.length - 1].id;
+    let pool = [...g.items.values()].filter((it) => isWeaponType(it.type) && weaponScore(it.type) > minScore && it.id !== skip && !(it.container && !w.isContainerOpen(it.container)) && onProperty(it));
+    if (pool.some((it) => weaponScore(it.type) >= 30)) pool = pool.filter((it) => weaponScore(it.type) >= 30);
+    let best = null, bv = -Infinity;
+    for (const it of pool) {
+      const v = weaponScore(it.type) - Math.hypot(it.x - this.x, it.z - this.z) * 1.2 - Math.abs(it.y - this.y) * 3 + Math.random() * 6;
+      if (v > bv) { bv = v; best = it; }
+    }
+    return best ? best.id : null;
   }
 
   /** Mid-chase: something clearly better lying close by, in sight? Go grab it, then carry on. */
@@ -805,6 +813,16 @@ export class Intruder {
         if (it) {
           const ap0 = this.approachFor(it), dd = Math.hypot(ap0.x - this.x, ap0.z - this.z);
           if (this.armBest === undefined || dd < this.armBest - 0.3) { this.armBest = dd; this.armT = 0; }
+        }
+        this.nearT = (this.nearT || 0) - dt;
+        if (it && this.nearT <= 0) {
+          this.nearT = 0.4;
+          const goalSc = weaponScore(it.type);
+          for (const o of g.items.values()) {
+            if (o === it || !isWeaponType(o.type) || weaponScore(o.type) < goalSc - 10) continue;
+            if (Math.hypot(o.x - this.x, o.z - this.z) > 5 || Math.abs(o.y - this.y) > 1.4 || w.losBlocked(this.x, this.z, o.x, o.z, 0.9, this.y, o.x, o.z)) continue;
+            if (Math.hypot(o.x - this.x, o.z - this.z) < Math.hypot(it.x - this.x, it.z - this.z) - 1) { this.armGoal = o.id; it = o; this.approach = null; this.armBest = undefined; this.armT = 0; break; }
+          }
         }
         if (this.armT > 6 || !it) {
           // can't get to that one (or it's gone): go for another weapon; fists only if there's none at all

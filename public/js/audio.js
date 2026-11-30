@@ -109,7 +109,67 @@ function thud(dest, gain = 0.5, f = 95) {
   noise({ type: 'lowpass', f: 380, dur: 0.09, gain: gain * 0.8, dest });
 }
 
+/**
+ * A chainsaw engine that keeps running: two buzzy oscillators through a resonant filter, a fast putter,
+ * and a whine of chain noise. update(dist, rev) every frame: rev 0 idle .. 1 cutting.
+ */
+export function sawEngine() {
+  if (!ctx) return null;
+  const t0 = ctx.currentTime;
+  const out = ctx.createGain(); out.gain.value = 0;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000;
+  out.connect(lp).connect(dry);
+  const body = ctx.createGain(); body.gain.value = 0.5;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 1.4;
+  const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 92;
+  const o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = 185; o2.detune.value = 18;
+  const g2 = ctx.createGain(); g2.gain.value = 0.35;
+  o1.connect(bp); o2.connect(g2).connect(bp);
+  // two-stroke putter: a fast tremolo on the engine
+  const trem = ctx.createGain(); trem.gain.value = 0.6;
+  const lfo = ctx.createOscillator(); lfo.frequency.value = 23;
+  const lfoG = ctx.createGain(); lfoG.gain.value = 0.4;
+  lfo.connect(lfoG).connect(trem.gain);
+  bp.connect(trem).connect(body).connect(out);
+  // the chain: filtered noise
+  const ns = ctx.createBufferSource(); ns.buffer = white; ns.loop = true;
+  const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 3200; nf.Q.value = 0.9;
+  const ng = ctx.createGain(); ng.gain.value = 0.12;
+  ns.connect(nf).connect(ng).connect(out);
+  for (const n of [o1, o2, lfo, ns]) n.start(t0);
+  return {
+    update(dist, rev = 0) {
+      const now = ctx.currentTime, att = Math.max(0, 1 - dist / 28);
+      out.gain.setTargetAtTime(0.11 * att * att * (0.75 + rev * 0.45), now, 0.06);
+      lp.frequency.setTargetAtTime(dist > 6 ? Math.max(600, 3000 - dist * 90) : 3000, now, 0.1);
+      const f = 92 * (1 + rev * 0.55);
+      o1.frequency.setTargetAtTime(f, now, 0.08); o2.frequency.setTargetAtTime(f * 2, now, 0.08);
+      lfo.frequency.setTargetAtTime(23 + rev * 14, now, 0.08);
+      ng.gain.setTargetAtTime(0.12 + rev * 0.25, now, 0.06);
+    },
+    stop() {
+      const now = ctx.currentTime;
+      out.gain.setTargetAtTime(0, now, 0.08);
+      for (const n of [o1, o2, lfo, ns]) { try { n.stop(now + 0.5); } catch { /* */ } }
+    },
+  };
+}
+
 export const sfx = {
+  /** Pull-starting a chainsaw: a couple of tugs on the cord, then it catches. */
+  sawStart() {
+    if (!ctx) return;
+    const d = out(0.8, 0, 0.3);
+    noise({ type: 'bandpass', f: 1400, f2: 600, q: 1.5, dur: 0.18, gain: 0.18, dest: d });
+    noise({ t: 0.22, type: 'bandpass', f: 1500, f2: 650, q: 1.5, dur: 0.18, gain: 0.2, dest: d });
+    tone({ t: 0.36, f: 70, f2: 95, dur: 0.25, gain: 0.08, type: 'sawtooth', dest: d });
+  },
+  /** Switching it off: the engine sputters down. */
+  sawStop() {
+    if (!ctx) return;
+    const d = out(0.7, 0, 0.3);
+    tone({ f: 95, f2: 40, dur: 0.45, gain: 0.07, type: 'sawtooth', dest: d });
+  },
   click() { if (!ctx) return; noise({ type: 'bandpass', f: 3200, q: 2, dur: 0.018, gain: 0.08, dest: out(1, 0, 0) }); },
   pickup() {
     if (!ctx) return;

@@ -15,7 +15,9 @@ export const ITEMS = {
   golf: { name: 'Golf Club', kind: 'melee', dmg: 50, range: 2.0, cd: 0.55, size: 'm', stack: 1, hit: { from: 0.1, len: 0.88, r: 0.05 }, knock: 0.35, mat: 'metal' },
   // the tool room
   axe: { name: 'Axe', kind: 'melee', dmg: 85, range: 2.0, cd: 0.9, size: 'l', stack: 1, hit: { from: 0.45, len: 0.78, r: 0.08 }, knock: 0.6, mat: 'blade' },
-  chainsaw: { name: 'Chainsaw', kind: 'melee', dmg: 95, range: 1.9, cd: 1.0, size: 'l', stack: 1, hit: { from: 0.12, len: 0.7, r: 0.06 }, knock: 0.4, mat: 'metal' },
+  // the chainsaw doesn't swing: the action button starts/stops it, and while it runs it cuts whatever the bar
+  // touches (cut = damage per tick); thrown while running it does full damage, switched off much less
+  chainsaw: { name: 'Chainsaw', kind: 'melee', motor: true, cut: 14, dmg: 95, range: 1.9, cd: 1.0, size: 'l', stack: 1, hit: { from: 0.12, len: 0.7, r: 0.06 }, knock: 0.4, mat: 'metal' },
   machete: { name: 'Machete', kind: 'melee', dmg: 70, range: 1.8, cd: 0.5, size: 'm', stack: 1, hit: { from: 0.1, len: 0.62, r: 0.05 }, knock: 0.12, mat: 'blade' },
   hammer: { name: 'Hammer', kind: 'melee', dmg: 50, range: 1.6, cd: 0.5, size: 'm', stack: 1, hit: { from: 0.18, len: 0.36, r: 0.06 }, knock: 0.25, mat: 'metal' },
   grenade: { name: 'Grenade', kind: 'throw', size: 's', stack: 3 },
