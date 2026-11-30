@@ -824,9 +824,11 @@ export class World {
     const carpet = M('#8a1a1a', { rough: 1 });
     const brass = M('#c9a64a', { metal: 0.8, rough: 0.3 });
     const top = levels[levels.length - 1].base;
-    const col = this.mesh(new THREE.CylinderGeometry(r0, r0, top + 0.05, 16), M('#e8dcc4', { rough: 0.4 }), cx, top / 2, cz, this.uroot);
+    // the center column runs all the way up to the top floor's ceiling
+    const colH = top + levels[levels.length - 1].wallH;
+    const col = this.mesh(new THREE.CylinderGeometry(r0, r0, colH, 16), M('#e8dcc4', { rough: 0.4 }), cx, colH / 2, cz, this.uroot);
     col.castShadow = true;
-    this.addRectAbs(cx - r0 * 0.9, cz - r0 * 0.9, cx + r0 * 0.9, cz + r0 * 0.9, 0, top + 1.2, { noNav: true });
+    this.addRectAbs(cx - r0 * 0.9, cz - r0 * 0.9, cx + r0 * 0.9, cz + r0 * 0.9, 0, colH, { noNav: true });
     const da = (Math.PI * 2) / steps, rm = (R + r0) / 2, depth = rm * da * 1.12;
     for (let f = 0; f < flights; f++) {
       for (let k = 0; k < steps; k++) {
@@ -869,6 +871,18 @@ export class World {
         for (let t = 0.15; t < len; t += 0.4) this.mesh(boxGeo(0.03, 1.0, 0.03), brass, x0 + ((x1 - x0) * t) / len, b + 0.5, z0 + ((z1 - z0) * t) / len, this.uroot).castShadow = false;
         this.addRectAbs(Math.min(x0, x1) - 0.04, Math.min(z0, z1) - 0.04, Math.max(x0, x1) + 0.04, Math.max(z0, z1) + 0.04, b, b + 1.1, { noNav: true });
       }
+    }
+    // the top of the stairs: a roomier last step (a landing from the column out to the floor), with a railing
+    // along its far side so the open stairwell beyond it is closed off
+    {
+      const b = top, lx0 = cx + r0, lx1 = h0.x1, lz0 = cz - 0.35, lz1 = cz + 0.6;
+      this.mesh(boxGeo(lx1 - lx0, 0.08, lz1 - lz0), wood, (lx0 + lx1) / 2, b - 0.04, (lz0 + lz1) / 2, this.uroot);
+      this.mesh(boxGeo(lx1 - lx0 - 0.1, 0.012, lz1 - lz0 - 0.1), carpet, (lx0 + lx1) / 2, b + 0.006, (lz0 + lz1) / 2, this.uroot).castShadow = false;
+      this.addRectAbs(lx0, lz0, lx1, lz1, b - 0.12, b, { noNav: true });
+      const len = lx1 - lx0;
+      this.mesh(boxGeo(len, 0.06, 0.06), wood, (lx0 + lx1) / 2, b + 1.0, lz1, this.uroot);
+      for (let t = 0.1; t < len; t += 0.3) this.mesh(boxGeo(0.03, 1.0, 0.03), brass, lx0 + t, b + 0.5, lz1, this.uroot).castShadow = false;
+      this.addRectAbs(lx0, lz1 - 0.04, lx1, lz1 + 0.04, b, b + 1.1, { noNav: true });
     }
     } finally { this.shellMode = prevShell; }
   }
