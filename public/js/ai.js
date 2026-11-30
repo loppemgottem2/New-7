@@ -96,7 +96,10 @@ export class Intruder {
       sm.t += dt;
       const pt = sm.pts[sm.i];
       this.steer(pt.x, pt.z, Math.min(speed, 3.8), dt);
-      if (Math.hypot(pt.x - this.x, pt.z - this.z) < 0.3) sm.i++;
+      const pd = Math.hypot(pt.x - this.x, pt.z - this.z);
+      // not getting any closer to this point (snagged on a rail or a step edge): go for the next one
+      if (sm.best === undefined || pd < sm.best - 0.05) { sm.best = pd; sm.stall = 0; } else sm.stall = (sm.stall || 0) + dt;
+      if (pd < 0.3 || sm.stall > 0.8) { sm.i++; sm.best = undefined; sm.stall = 0; }
       if (sm.i >= sm.pts.length || sm.t > 14) { this.stairMode = null; this.path = null; }
       return false;
     }

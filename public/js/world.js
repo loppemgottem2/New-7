@@ -883,9 +883,10 @@ export class World {
       }
       this.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 96, 0.03, 8, false), wood, 0, 0, 0, this.uroot);
       // the AI's route up this flight: in from the east, around the column, out east one floor up
-      const path = [{ x: cx + R + 0.4, z: cz - 0.05 }];
+      // (straight in through the middle of the railing's opening, and straight out again at the top)
+      const path = [{ x: cx + R + 0.45, z: cz + 0.05 }, { x: cx + R - 0.2, z: cz + 0.1 }];
       for (let k = 1; k <= 11; k++) { const a = (k / 12) * Math.PI * 2; path.push({ x: cx + Math.cos(a) * rm, z: cz + Math.sin(a) * rm }); }
-      path.push({ x: cx + rm, z: cz - 0.25 }, { x: cx + R + 0.45, z: cz - 0.15 });
+      path.push({ x: cx + rm, z: cz - 0.2 }, { x: cx + R - 0.2, z: cz - 0.1 }, { x: cx + R + 0.5, z: cz - 0.1 });
       this.stairs.push({ from: f, to: f + 1, path });
     }
     // railings around the stairwell on the upper floors, open on the east side
@@ -894,7 +895,7 @@ export class World {
       const b = levels[f].base;
       const segs = [
         [h0.x0, h0.z0, h0.x1, h0.z0], [h0.x0, h0.z1, h0.x1, h0.z1], [h0.x0, h0.z0, h0.x0, h0.z1],
-        [h0.x1, h0.z0, h0.x1, cz - 0.45], [h0.x1, cz + 0.32, h0.x1, h0.z1],
+        [h0.x1, h0.z0, h0.x1, cz - 0.6], [h0.x1, cz + 0.6, h0.x1, h0.z1], // a 1.2 m opening onto the stairs
       ];
       for (const [x0, z0, x1, z1] of segs) {
         const len = Math.hypot(x1 - x0, z1 - z0), along = Math.abs(z1 - z0) < 0.01;
@@ -906,7 +907,7 @@ export class World {
     // the top of the stairs: a roomier last step (a landing from the column out to the floor), with a railing
     // along its far side so the open stairwell beyond it is closed off
     {
-      const b = top, lx0 = cx + r0, lx1 = h0.x1, lz0 = cz - 0.35, lz1 = cz + 0.6;
+      const b = top, lx0 = cx + r0, lx1 = h0.x1, lz0 = cz - 0.15, lz1 = cz + 0.6; // starts where the top step does (no ledge over the step below)
       this.mesh(boxGeo(lx1 - lx0, 0.08, lz1 - lz0), wood, (lx0 + lx1) / 2, b - 0.04, (lz0 + lz1) / 2, this.uroot);
       this.mesh(boxGeo(lx1 - lx0 - 0.1, 0.012, lz1 - lz0 - 0.1), carpet, (lx0 + lx1) / 2, b + 0.006, (lz0 + lz1) / 2, this.uroot).castShadow = false;
       this.addRectAbs(lx0, lz0, lx1, lz1, b - 0.12, b, { noNav: true });
