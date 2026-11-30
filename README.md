@@ -64,6 +64,8 @@ evening sun coming through the windows.
 
 Every house has one intruder: **the Neighbor**, an old to middle-aged man in a brown sweater and jeans. It's his house.
 
+- **His flashlight**: he's paranoid. He always fetches his flashlight from the tool room workbench and keeps it on,
+  stopping in rooms to sweep them with it. He drops it when he goes for a weapon.
 - **At home** he walks from room to room, opens and closes doors, flips light switches, keeps the front and back doors
   locked, picks up items and uses them (flashlight in the dark, sodas, first aid kits). If a window is broken and he
   has the hammer from the tool room, he nails boards over it.
@@ -72,14 +74,16 @@ Every house has one intruder: **the Neighbor**, an old to middle-aged man in a b
   unless you have a flashlight on.
 - **Spotted on his property** (the house or the yard): "I FOUND YOU!" He goes for a weapon: a random pick that favors
   the strong and the close (usually the tool room), but it can be the grenade, the hammer, a yard tool or even the
-  flashlight, which he swings like a club. He grabs a better weapon if he runs past one mid-chase. Then he chases you
-  at your running speed, unlocks doors and follows you out of the house. He throws a grenade from a distance. Lose him
-  and he runs to the last place he saw you, then on in the direction you were heading, and looks around.
+  flashlight, which he swings like a club. He grabs a better weapon if he runs past one mid-chase. Getting a weapon always comes
+  first (he never fights with his fists unless there's no weapon anywhere). Then he chases you at your running speed,
+  unlocks doors and follows you out of the house. With a grenade he backs off if you're too close, pulls the pin and
+  throws it, then goes for another weapon. Lose him and he runs to the last place he saw you, then on in the direction
+  you were heading, and looks around.
 - **Windows**: if a window is a much quicker way to you, he climbs through a broken one, or smashes his way through
   with any tool that breaks windows (boards need the hammer, axe, chainsaw or machete).
 - **Aim**: his swings aim up or down at you, the same way yours follow where you look.
-- **Gives up** (only once the chase is really on: he has his weapon and has seen you since) when you're far enough off
-  his property, he's run far enough, or he's lost you: "GOOD JOB!" or
+- **Gives up** only once the chase is really on (he has his weapon and has seen you since): when you're far enough off
+  his property, or when he's checked where he last saw you and where you were heading and searched without finding you: "GOOD JOB!" or
   "NEXT TIME!", then goes home and back to normal. Knock you out and it's "BYE BYE NOW!".
 - **Blocks**: hit him from the front and he often throws his forearm up level across his body as a guard and takes
   only half the damage.
@@ -103,7 +107,7 @@ hard as you do with the same weapon.
 ### The tool room
 
 Every house has a Tool Room with a workbench against a steel pegboard wall: the **axe**, **machete** and **hammer**
-hang on the pegboard, the **chainsaw** and a **grenade** lie on the bench.
+hang on the pegboard; the **chainsaw**, a **grenade** and the Neighbor's **flashlight** lie on the bench.
 
 ### Breaking in through a window
 

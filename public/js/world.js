@@ -1334,6 +1334,7 @@ export class World {
     }
     spot(-W / 4, H + 0.005, D / 2, 0);
     spot(W / 4 + 0.1, H + 0.005, D / 2 + 0.05, 0);
+    spot(W / 4 - 0.22, H + 0.005, D / 2 - 0.12, 0);
   }
   washer(x, z, rot) {
     const g = this.group(x, z, rot);

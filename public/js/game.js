@@ -365,6 +365,7 @@ export class Game {
         else if (e.k === 'crash') sfx.crash(d);
         else if (e.k === 'alert') sfx.alert(d);
         else if (e.k === 'clear') sfx.clear();
+        else if (e.k === 'pin') { if (d < 15) sfx.pin(); }
         break;
       }
       default: break;
@@ -693,8 +694,9 @@ export class Game {
     const diff = Math.pow(Math.random(), 1.6);
     const { room, p } = this.pickSpawn();
     this.intruders.set(id, new Intruder(this, id, 'neighbor', p.x, p.z, rand(0, 6.28), diff, room.base ?? w.unitBase));
-    // the tool room: axe, machete and hammer hanging on the pegboard, chainsaw and a grenade on the bench
-    ['axe', 'machete', 'hammer', 'chainsaw', 'grenade'].forEach((type, i) => {
+    // the tool room: axe, machete and hammer hanging on the pegboard; chainsaw, a grenade and the
+    // Neighbor's flashlight on the bench
+    ['axe', 'machete', 'hammer', 'chainsaw', 'grenade', 'flashlight'].forEach((type, i) => {
       const s = w.toolSpots[i];
       if (s) this.hostSpawnItem(type, s.x, s.y, s.z, { ry: s.ry, hang: s.hang });
     });
