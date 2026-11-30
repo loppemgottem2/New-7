@@ -627,6 +627,8 @@ export function animateRig(rig, dt) {
     // actually sit on the handles and the bar points straight ahead, tipped a little up)
     rsx = -0.6; rex = -0.7; rsz = 0.8;
     lsx = -1.3; lex = -0.25; lsz = 0.05;
+    // tips up or down with where they're looking (your own saw is aimed exactly at the screen center in game.js)
+    spineX += Math.max(-0.8, Math.min(0.9, a.pitch || 0)) * 0.9;
   }
   if (a.crouch > 0.5 && !a.action) {
     const cw = moving ? Math.sin(a.phase) * 0.25 : 0;

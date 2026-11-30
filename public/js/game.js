@@ -1816,6 +1816,7 @@ export class Game {
     setFirstPerson(rig, !!this.fpView && !me.dead);
     animateRig(rig, dt);
     this.aimStrike(rig);
+    if (held === 'chainsaw' && rig.held && !me.dead) this.aimSaw(rig);
     // flashlight
     const spot = this.world.spot;
     if (me.flashlight && held === 'flashlight' && !me.dead) {
@@ -1825,6 +1826,26 @@ export class Game {
       const d = this.camDir(_v);
       spot.target.position.set(spot.position.x + d.x * 10, spot.position.y + d.y * 10, spot.position.z + d.z * 10);
     } else spot.intensity = 0;
+  }
+
+  /**
+   * A held chainsaw points where you look: the upper body turns and tips so the bar lines up with the
+   * middle of the screen (first or third person), and follows as you look around.
+   */
+  aimSaw(rig) {
+    const cam = this.camera, dir = this.camDir(_v4), me = this.me;
+    const reach = (this.fpView ? 0 : me.camCur || me.camDist || 0) + 4;
+    const T = new THREE.Vector3(cam.position.x + dir.x * reach, cam.position.y + dir.y * reach, cam.position.z + dir.z * reach);
+    for (let k = 0; k < 3; k++) {
+      rig.root.updateMatrixWorld(true);
+      const A = rig.held.localToWorld(new THREE.Vector3(0, 0.3, 0)), B = rig.held.localToWorld(new THREE.Vector3(0, 0.86, 0));
+      const cur = B.sub(A).normalize(), want = T.clone().sub(A).normalize();
+      const dy = Math.atan2(Math.sin(Math.atan2(want.x, want.z) - Math.atan2(cur.x, cur.z)), Math.cos(Math.atan2(want.x, want.z) - Math.atan2(cur.x, cur.z)));
+      const dp = Math.asin(clamp(want.y, -1, 1)) - Math.asin(clamp(cur.y, -1, 1));
+      rig.spine.rotation.y = clamp(rig.spine.rotation.y + dy, -1.2, 1.2);
+      rig.spine.rotation.x = clamp(rig.spine.rotation.x - dp, -1.0, 1.1);
+    }
+    rig.root.updateMatrixWorld(true);
   }
 
   /**
