@@ -627,8 +627,10 @@ export function animateRig(rig, dt) {
     // actually sit on the handles and the bar points straight ahead, tipped a little up)
     rsx = -0.6; rex = -0.7; rsz = 0.8;
     lsx = -1.3; lex = -0.25; lsz = 0.05;
-    // tips up or down with where they're looking (your own saw is aimed exactly at the screen center in game.js)
-    spineX += Math.max(-0.8, Math.min(0.9, a.pitch || 0)) * 0.9;
+    // the arms (not the body) tip it up or down with where they're looking (your own saw is aimed exactly at the
+    // screen center in game.js)
+    const sp = Math.max(-0.8, Math.min(0.9, a.pitch || 0)) * 0.9;
+    rsx += sp; lsx += sp;
   }
   if (a.crouch > 0.5 && !a.action) {
     const cw = moving ? Math.sin(a.phase) * 0.25 : 0;
@@ -720,6 +722,7 @@ export function animateRig(rig, dt) {
   A[1].shoulder.rotation.x = damp(A[1].shoulder.rotation.x, rsx, kk, dt);
   A[0].shoulder.rotation.z = damp(A[0].shoulder.rotation.z, lsz, k, dt);
   A[0].shoulder.rotation.y = damp(A[0].shoulder.rotation.y, lsy, kk, dt); // twist (only the block uses it)
+  A[1].shoulder.rotation.y = damp(A[1].shoulder.rotation.y, 0, kk, dt); // (twisted only while aiming a chainsaw)
   A[1].shoulder.rotation.z = damp(A[1].shoulder.rotation.z, rsz, k, dt);
   A[0].elbow.rotation.x = damp(A[0].elbow.rotation.x, lex, kk, dt);
   A[1].elbow.rotation.x = damp(A[1].elbow.rotation.x, rex, kk, dt);

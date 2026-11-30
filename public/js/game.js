@@ -1845,17 +1845,49 @@ export class Game {
    * middle of the screen (first or third person), and follows as you look around.
    */
   aimSaw(rig) {
+    // only the arms move (the body stays as it is): the right arm points the bar at the screen center, then the
+    // left arm follows so its hand stays on the front handle
     const cam = this.camera, dir = this.camDir(_v4), me = this.me;
-    const reach = (this.fpView ? 0 : me.camCur || me.camDist || 0) + 4;
+    const reach = (this.fpView ? 0 : me.camCur || me.camDist || 0) + 12; // a point well out in the middle of the view
     const T = new THREE.Vector3(cam.position.x + dir.x * reach, cam.position.y + dir.y * reach, cam.position.z + dir.z * reach);
-    for (let k = 0; k < 3; k++) {
+    const RS = rig.arms[1].shoulder, LS = rig.arms[0].shoulder, LE = rig.arms[0].elbow;
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), H = new THREE.Vector3(), G = new THREE.Vector3();
+    const barErr = () => {
       rig.root.updateMatrixWorld(true);
-      const A = rig.held.localToWorld(new THREE.Vector3(0, 0.3, 0)), B = rig.held.localToWorld(new THREE.Vector3(0, 0.86, 0));
-      const cur = B.sub(A).normalize(), want = T.clone().sub(A).normalize();
-      const dy = Math.atan2(Math.sin(Math.atan2(want.x, want.z) - Math.atan2(cur.x, cur.z)), Math.cos(Math.atan2(want.x, want.z) - Math.atan2(cur.x, cur.z)));
-      const dp = Math.asin(clamp(want.y, -1, 1)) - Math.asin(clamp(cur.y, -1, 1));
-      rig.spine.rotation.y = clamp(rig.spine.rotation.y + dy, -1.2, 1.2);
-      rig.spine.rotation.x = clamp(rig.spine.rotation.x - dp, -1.0, 1.1);
+      rig.held.localToWorld(A.set(0, 0.3, 0)); rig.held.localToWorld(B.set(0, 0.86, 0));
+      const cur = B.sub(A).normalize(), want = G.copy(T).sub(A).normalize();
+      return 1 - cur.dot(want);
+    };
+    const handErr = () => {
+      rig.root.updateMatrixWorld(true);
+      rig.held.localToWorld(G.set(0.09, 0.2, 0.05));
+      return rig.handL.getWorldPosition(H).distanceTo(G);
+    };
+    // small numeric steps: keep whichever nudge of each joint brings the bar (then the hand) closer
+    const tune = (props, err, iters, step) => {
+      let e = err();
+      for (let it = 0; it < iters; it++) {
+        for (const [o, k, lo, hi] of props) {
+          for (const sgn of [1, -1]) {
+            const old = o.rotation[k];
+            o.rotation[k] = clamp(old + sgn * step, lo, hi);
+            const e2 = err();
+            if (e2 < e) { e = e2; break; }
+            o.rotation[k] = old;
+          }
+        }
+        step *= 0.6;
+      }
+    };
+    tune([[RS, 'x', -2.6, 0.3], [RS, 'y', -1.0, 1.0], [RS, 'z', -0.6, 1.4]], barErr, 6, 0.25);
+    const leftJoints = [[LS, 'x', -2.8, 0.4], [LS, 'z', -1.6, 1.0], [LS, 'y', -1.2, 1.2], [LE, 'x', -2.4, 0]];
+    tune(leftJoints, handErr, 12, 0.35);
+    // if the hand didn't make it (stuck in an awkward pose), try again from the standard grip and keep the better
+    if (handErr() > 0.08) {
+      const keep = [LS.rotation.x, LS.rotation.y, LS.rotation.z, LE.rotation.x], kErr = handErr();
+      LS.rotation.set(-1.3, 0, 0.05); LE.rotation.x = -0.25;
+      tune(leftJoints, handErr, 12, 0.35);
+      if (handErr() > kErr) { LS.rotation.set(keep[0], keep[1], keep[2]); LE.rotation.x = keep[3]; }
     }
     rig.root.updateMatrixWorld(true);
   }
