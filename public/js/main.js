@@ -104,10 +104,10 @@ function checkGate() {
   if (!touch && fine && !sessionStorage.getItem('hoi_gate')) $('gate').classList.add('show');
 }
 
-// menu scenery: the neighbor glaring out of the living room window, lights on
+// menu scenery: the neighbor glaring out of the right-hand front window, lights on
 function setupMenuActors() {
   const nb = buildHumanoid(INTRUDER_LOOKS.neighbor);
-  nb.root.position.set(-4.9, 0, -12.75);
+  nb.root.position.set(4.4, 0, -12.75); // in the right-hand front window
   nb.root.rotation.y = 0;
   scene.add(nb.root);
   menuActors = [nb];
