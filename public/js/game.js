@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PLAYER_SPAWN, HOUSE, HOUSE_KINDS, furnShape } from './world.js';
 import { buildHumanoid, animateRig, startAction, setHeld, setFirstPerson, disposeRig, flashRig, DEFAULT_LOOK } from './character.js';
-import { ITEMS, FIST, isWeapon, makeItemMesh, makeGroundItem, makeHangingItem } from './items.js';
+import { ITEMS, FIST, isWeapon, makeItemMesh, makeGroundItem, makeHangingItem, spinSawChain } from './items.js';
 import { Intruder, TYPES, TYPE_CODES } from './ai.js';
 import { HOTBAR, BAG } from './ui.js';
 import { sfx, setAmbience, sawEngine } from './audio.js';
@@ -970,9 +970,9 @@ export class Game {
     const type = this.heldType();
     const def = type ? ITEMS[type] : FIST;
     if (def.motor) {
+      // 2 or 3 pulls on the cord, then it catches (it only runs and cuts from then on)
       me.sawOn = !me.sawOn;
-      me.cd = 0.45;
-      if (me.sawOn) sfx.sawStart(); else sfx.sawStop();
+      if (me.sawOn) { me.sawWarm = sfx.sawStart(Math.random() < 0.5 ? 2 : 3); me.cd = me.sawWarm + 0.1; } else { sfx.sawStop(); me.cd = 0.4; }
       return;
     }
     switch (def.kind) {
@@ -1106,7 +1106,8 @@ export class Game {
   /** Your running chainsaw cuts whatever its bar touches: the Neighbor, window glass, posts and boards. */
   updateSaw(dt) {
     const me = this.me;
-    if (me.dead || !me.sawOn || this.heldType() !== 'chainsaw') return;
+    me.sawWarm = Math.max(0, (me.sawWarm || 0) - dt);
+    if (me.dead || !me.sawOn || me.sawWarm > 0 || this.heldType() !== 'chainsaw') return;
     me.sawT = (me.sawT || 0) - dt;
     if (me.sawT > 0) return;
     me.sawT = 0.15;
@@ -1134,7 +1135,7 @@ export class Game {
     const me = this.me, here = me.pos, src = new Map();
     const add = (key, x, y, z, rev) => src.set(key, { d: Math.hypot(x - here.x, y - here.y, z - here.z), rev });
     me.sawCutT = Math.max(0, (me.sawCutT || 0) - dt);
-    if (me.sawOn && this.heldType() === 'chainsaw' && !me.dead) add('me', here.x, here.y, here.z, me.sawCutT > 0 ? 1 : 0);
+    if (me.sawOn && !(me.sawWarm > 0) && this.heldType() === 'chainsaw' && !me.dead) add('me', here.x, here.y, here.z, me.sawCutT > 0 ? 1 : 0);
     for (const r of this.remotes.values()) if (r.sawOn && r.heldWanted === 'chainsaw' && !r.dead) add('r' + r.id, r.x, r.y, r.z, 0.2);
     for (const i of this.intruders.values()) if (i.alive && i.lit && i.heldItem === 'chainsaw') add('n' + i.id, i.x, i.y, i.z, 0.5);
     for (const it of this.items.values()) if (it.type === 'chainsaw' && it.lit) add('i' + it.id, it.x, it.y, it.z, 0.1);
@@ -1147,8 +1148,12 @@ export class Game {
       if (!e) { e = sawEngine(); if (!e) continue; this.saws.set(k, e); }
       e.update(v.d, v.rev);
     }
-    // a running saw on the floor shudders
-    for (const it of this.items.values()) if (it.type === 'chainsaw' && it.lit) it.mesh.position.set(it.x + (Math.random() - 0.5) * 0.01, it.y + Math.random() * 0.008, it.z + (Math.random() - 0.5) * 0.01);
+    // a running saw on the floor shudders; every running chain spins round its bar
+    for (const it of this.items.values()) if (it.type === 'chainsaw' && it.lit) { it.mesh.position.set(it.x + (Math.random() - 0.5) * 0.01, it.y + Math.random() * 0.008, it.z + (Math.random() - 0.5) * 0.01); spinSawChain(it.mesh, dt); }
+    if (me.sawOn && !(me.sawWarm > 0) && me.rig.held && this.heldType() === 'chainsaw') spinSawChain(me.rig.held, dt);
+    for (const r of this.remotes.values()) if (r.sawOn && r.rig.held && r.heldWanted === 'chainsaw') spinSawChain(r.rig.held, dt);
+    for (const i of this.intruders.values()) if (i.lit && i.heldItem === 'chainsaw' && i.rig.held) spinSawChain(i.rig.held, dt);
+    for (const g of this.grenades.values()) if (g.item === 'chainsaw' && g.lit) spinSawChain(g.mesh, dt);
   }
 
   /** Check the local player's swing against intruder limbs every frame of the strike window. */

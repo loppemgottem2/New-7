@@ -613,7 +613,7 @@ export function animateRig(rig, dt) {
   if (rig.held) {
     // held upright normally; during a swing the weapon swings out in line with the arm so it reaches forward
     // a flashlight points forward like a real one; a chainsaw's bar is held level, straight out in front
-    let rx = rig.heldType === 'flashlight' ? 2.95 : rig.heldType === 'chainsaw' && !a.action ? Math.PI / 2 - 1.5 : Math.PI / 2;
+    let rx = rig.heldType === 'flashlight' ? 2.95 : rig.heldType === 'chainsaw' && !a.action ? Math.PI / 2 + 1.5 : Math.PI / 2;
     if (a.action === 'swing') {
       const p = a.actionP;
       const k = p < 0.25 ? p / 0.25 : p < 0.72 ? 1 : Math.max(0, 1 - (p - 0.72) / 0.28);

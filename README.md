@@ -126,7 +126,8 @@ the bench. (The rake and shovel only rarely get left out in the yard.)
 
 ### The chainsaw
 
-You hold it out in front with both hands. The action (sword) button pull-starts it or switches it off. While it runs
+You hold it out in front with both hands. The action (sword) button pull-starts it (2 or 3 pulls before it catches) or
+switches it off. While it runs the chain spins round the bar. While it runs
 you hear the engine, and it cuts whatever the bar touches on its own (no swinging needed): the Neighbor (he can't block
 it), window glass, posts and boards. Switched off it doesn't cut. Throw it while it's running and it hits hard and
 keeps running where it lands, engine and all; thrown while off it does much less.

@@ -17,7 +17,7 @@ export const ITEMS = {
   axe: { name: 'Axe', kind: 'melee', dmg: 85, range: 2.0, cd: 0.9, size: 'l', stack: 1, hit: { from: 0.45, len: 0.78, r: 0.08 }, knock: 0.6, mat: 'blade' },
   // the chainsaw doesn't swing: the action button starts/stops it, and while it runs it cuts whatever the bar
   // touches (cut = damage per tick); thrown while running it does full damage, switched off much less
-  chainsaw: { name: 'Chainsaw', kind: 'melee', motor: true, cut: 14, dmg: 95, range: 1.9, cd: 1.0, size: 'l', stack: 1, hit: { from: 0.12, len: 0.7, r: 0.06 }, knock: 0.4, mat: 'metal' },
+  chainsaw: { name: 'Chainsaw', kind: 'melee', motor: true, cut: 14, dmg: 95, range: 1.9, cd: 1.0, size: 'l', stack: 1, hit: { from: 0.3, len: 0.86, r: 0.06 }, knock: 0.4, mat: 'metal' },
   machete: { name: 'Machete', kind: 'melee', dmg: 70, range: 1.8, cd: 0.5, size: 'm', stack: 1, hit: { from: 0.1, len: 0.62, r: 0.05 }, knock: 0.12, mat: 'blade' },
   hammer: { name: 'Hammer', kind: 'melee', dmg: 50, range: 1.6, cd: 0.5, size: 'm', stack: 1, hit: { from: 0.18, len: 0.36, r: 0.06 }, knock: 0.25, mat: 'metal' },
   grenade: { name: 'Grenade', kind: 'throw', size: 's', stack: 3 },
@@ -131,13 +131,33 @@ export function makeItemMesh(type) {
       break;
     }
     case 'chainsaw': {
-      const orange = mat('#e8731c', 0.5);
-      add(g, new THREE.BoxGeometry(0.1, 0.17, 0.26), orange, 0, 0.0, -0.02); // motor body around the grip
-      add(g, new THREE.BoxGeometry(0.11, 0.05, 0.12), dark, 0, 0.1, -0.06);
-      const handle = add(g, new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI), dark, 0, 0.06, 0.05);
-      handle.rotation.y = Math.PI / 2;
-      add(g, new THREE.BoxGeometry(0.014, 0.58, 0.07), mat('#9aa0a6', 0.3, 0.85), 0, 0.42, 0.02); // bar
-      add(g, new THREE.BoxGeometry(0.02, 0.6, 0.085), mat('#2b2b2b', 0.6, 0.5), 0, 0.42, 0.02); // chain
+      // origin = the rear handle grip; the bar points forward along +Y; -Z is the top of the saw (so it's the right
+      // way up in the hand)
+      const orange = mat('#e8731c', 0.45), orange2 = mat('#c95f12', 0.5), black = mat('#1f2022', 0.7), steel = mat('#a3a9b0', 0.28, 0.85);
+      add(g, new THREE.BoxGeometry(0.034, 0.13, 0.034), black, 0, 0, 0); // rear handle grip
+      add(g, new THREE.BoxGeometry(0.03, 0.03, 0.09), black, 0, -0.06, 0.04); // handle loop
+      add(g, new THREE.BoxGeometry(0.03, 0.03, 0.09), black, 0, 0.06, 0.04);
+      const body = add(g, new THREE.CapsuleGeometry(0.075, 0.1, 6, 12), orange, 0, 0.19, 0.05); // engine housing
+      body.rotation.x = Math.PI / 2; body.scale.set(0.85, 1, 1.25);
+      add(g, new THREE.BoxGeometry(0.11, 0.2, 0.03), orange2, 0, 0.19, -0.045); // top cover
+      for (const vy of [0.13, 0.17, 0.21, 0.25]) add(g, new THREE.BoxGeometry(0.006, 0.012, 0.07), black, -0.066, vy, 0.06); // air vents
+      add(g, new THREE.BoxGeometry(0.014, 0.03, 0.03), black, 0.07, 0.16, 0.02); // starter cord grip
+      const wrap = add(g, new THREE.TorusGeometry(0.08, 0.011, 6, 18, Math.PI), black, 0, 0.29, 0.04); // front handle over the top
+      wrap.rotation.y = Math.PI / 2; wrap.rotation.z = -Math.PI / 2;
+      const guard = add(g, new THREE.BoxGeometry(0.13, 0.012, 0.1), black, 0, 0.33, -0.03); // hand guard
+      guard.rotation.x = 0.35;
+      // bar with a rounded nose
+      add(g, new THREE.BoxGeometry(0.009, 0.52, 0.07), steel, 0, 0.56, 0.1);
+      const nose = add(g, new THREE.CylinderGeometry(0.035, 0.035, 0.009, 16), steel, 0, 0.82, 0.1);
+      nose.rotation.z = Math.PI / 2;
+      // the chain: teeth that travel round the bar while it runs (see spinSawChain)
+      const chain = new THREE.InstancedMesh(new THREE.BoxGeometry(0.016, 0.02, 0.014), black, 34);
+      chain.name = 'sawChain';
+      chain.userData.keep = true;
+      chain.userData.phase = 0;
+      chain.castShadow = true;
+      g.add(chain);
+      placeSawTeeth(chain);
       break;
     }
     case 'machete': {
@@ -206,6 +226,39 @@ export function makeItemMesh(type) {
   compactHierarchy(g);
   g.userData.itemType = type;
   return g;
+}
+
+// the chain's path round the bar (item coords): along the top edge, round the nose, back along the bottom
+const SAW = { y0: 0.3, y1: 0.82, zc: 0.1, r: 0.04 };
+const SAW_LEN = 2 * (SAW.y1 - SAW.y0) + 2 * Math.PI * SAW.r;
+const _m4 = new THREE.Matrix4(), _q4 = new THREE.Quaternion(), _p4 = new THREE.Vector3(), _s4 = new THREE.Vector3(1, 1, 1), _ax = new THREE.Vector3(1, 0, 0);
+function sawPoint(u) {
+  const L = SAW.y1 - SAW.y0, arc = Math.PI * SAW.r;
+  u = ((u % SAW_LEN) + SAW_LEN) % SAW_LEN;
+  if (u < L) return { y: SAW.y0 + u, z: SAW.zc + SAW.r, a: 0 };
+  u -= L;
+  if (u < arc) { const t = u / SAW.r; return { y: SAW.y1 + Math.sin(t) * SAW.r, z: SAW.zc + Math.cos(t) * SAW.r, a: -t }; }
+  u -= arc;
+  if (u < L) return { y: SAW.y1 - u, z: SAW.zc - SAW.r, a: -Math.PI };
+  u -= L;
+  const t = u / SAW.r;
+  return { y: SAW.y0 - Math.sin(t) * SAW.r, z: SAW.zc - Math.cos(t) * SAW.r, a: -Math.PI - t };
+}
+function placeSawTeeth(chain) {
+  const n = chain.count;
+  for (let k = 0; k < n; k++) {
+    const p = sawPoint(chain.userData.phase + (k / n) * SAW_LEN);
+    _q4.setFromAxisAngle(_ax, p.a);
+    chain.setMatrixAt(k, _m4.compose(_p4.set(0, p.y, p.z), _q4, _s4));
+  }
+  chain.instanceMatrix.needsUpdate = true;
+}
+/** Run a chainsaw's chain round its bar (call every frame while it's running). */
+export function spinSawChain(obj, dt) {
+  const chain = obj && obj.getObjectByName('sawChain');
+  if (!chain) return;
+  chain.userData.phase = (chain.userData.phase + dt * 9) % SAW_LEN;
+  placeSawTeeth(chain);
 }
 
 /** Build a model positioned to lie on the ground, origin at its bottom-center. */
