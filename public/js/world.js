@@ -879,10 +879,17 @@ export class World {
       this.mesh(boxGeo(lx1 - lx0, 0.08, lz1 - lz0), wood, (lx0 + lx1) / 2, b - 0.04, (lz0 + lz1) / 2, this.uroot);
       this.mesh(boxGeo(lx1 - lx0 - 0.1, 0.012, lz1 - lz0 - 0.1), carpet, (lx0 + lx1) / 2, b + 0.006, (lz0 + lz1) / 2, this.uroot).castShadow = false;
       this.addRectAbs(lx0, lz0, lx1, lz1, b - 0.12, b, { noNav: true });
-      const len = lx1 - lx0;
-      this.mesh(boxGeo(len, 0.06, 0.06), wood, (lx0 + lx1) / 2, b + 1.0, lz1, this.uroot);
-      for (let t = 0.1; t < len; t += 0.3) this.mesh(boxGeo(0.03, 1.0, 0.03), brass, lx0 + t, b + 0.5, lz1, this.uroot).castShadow = false;
-      this.addRectAbs(lx0, lz1 - 0.04, lx1, lz1 + 0.04, b, b + 1.1, { noNav: true });
+      // the rail runs from the floor's edge along the landing, then turns in and meets the column (no gap)
+      const bend = { x: cx + r0 + 0.15, z: lz1 };
+      const toC = Math.hypot(bend.x - cx, bend.z - cz);
+      const atCol = { x: cx + ((bend.x - cx) / toC) * r0, z: cz + ((bend.z - cz) / toC) * r0 };
+      for (const [p0, p1] of [[{ x: lx1, z: lz1 }, bend], [bend, atCol]]) {
+        const len = Math.hypot(p1.x - p0.x, p1.z - p0.z), ang = Math.atan2(p1.z - p0.z, p1.x - p0.x);
+        const rail = this.mesh(boxGeo(len + 0.03, 0.06, 0.06), wood, (p0.x + p1.x) / 2, b + 1.0, (p0.z + p1.z) / 2, this.uroot);
+        rail.rotation.y = -ang;
+        for (let t = 0.1; t < len - 0.05; t += 0.3) this.mesh(boxGeo(0.03, 1.0, 0.03), brass, p0.x + ((p1.x - p0.x) * t) / len, b + 0.5, p0.z + ((p1.z - p0.z) * t) / len, this.uroot).castShadow = false;
+        this.addRectAbs(Math.min(p0.x, p1.x) - 0.04, Math.min(p0.z, p1.z) - 0.04, Math.max(p0.x, p1.x) + 0.04, Math.max(p0.z, p1.z) + 0.04, b, b + 1.1, { noNav: true });
+      }
     }
     } finally { this.shellMode = prevShell; }
   }
