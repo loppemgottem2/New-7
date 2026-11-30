@@ -134,18 +134,21 @@ export function makeItemMesh(type) {
       // origin = the rear handle grip; the bar points forward along +Y; -Z is the top of the saw (so it's the right
       // way up in the hand)
       const orange = mat('#e8731c', 0.45), orange2 = mat('#c95f12', 0.5), black = mat('#1f2022', 0.7), steel = mat('#a3a9b0', 0.28, 0.85);
-      add(g, new THREE.BoxGeometry(0.034, 0.13, 0.034), black, 0, 0, 0); // rear handle grip
-      add(g, new THREE.BoxGeometry(0.03, 0.03, 0.09), black, 0, -0.06, 0.04); // handle loop
-      add(g, new THREE.BoxGeometry(0.03, 0.03, 0.09), black, 0, 0.06, 0.04);
-      const body = add(g, new THREE.CapsuleGeometry(0.075, 0.1, 6, 12), orange, 0, 0.19, 0.05); // engine housing
-      body.rotation.x = Math.PI / 2; body.scale.set(0.85, 1, 1.25);
-      add(g, new THREE.BoxGeometry(0.11, 0.2, 0.03), orange2, 0, 0.19, -0.045); // top cover
-      for (const vy of [0.13, 0.17, 0.21, 0.25]) add(g, new THREE.BoxGeometry(0.006, 0.012, 0.07), black, -0.066, vy, 0.06); // air vents
-      add(g, new THREE.BoxGeometry(0.014, 0.03, 0.03), black, 0.07, 0.16, 0.02); // starter cord grip
-      const wrap = add(g, new THREE.TorusGeometry(0.08, 0.011, 6, 18, Math.PI), black, 0, 0.29, 0.04); // front handle over the top
-      wrap.rotation.y = Math.PI / 2; wrap.rotation.z = -Math.PI / 2;
-      const guard = add(g, new THREE.BoxGeometry(0.13, 0.012, 0.1), black, 0, 0.33, -0.03); // hand guard
-      guard.rotation.x = 0.35;
+      add(g, new THREE.BoxGeometry(0.036, 0.15, 0.036), black, 0, 0, 0); // rear handle grip
+      add(g, new THREE.BoxGeometry(0.03, 0.03, 0.08), black, 0, -0.06, 0.04); // the handle's closed loop underneath
+      add(g, new THREE.BoxGeometry(0.03, 0.12, 0.03), black, 0, 0.0, 0.08);
+      // engine housing: runs from the rear handle to the bar, so the saw is all one piece
+      const body = add(g, new THREE.CapsuleGeometry(0.07, 0.16, 6, 12), orange, 0, 0.19, 0.05);
+      body.scale.set(0.85, 1, 1.2);
+      add(g, new THREE.BoxGeometry(0.1, 0.24, 0.03), orange2, 0, 0.19, -0.04); // top cover
+      for (const vy of [0.12, 0.16, 0.2, 0.24]) add(g, new THREE.BoxGeometry(0.006, 0.012, 0.07), black, -0.062, vy, 0.06); // air vents (right side)
+      add(g, new THREE.BoxGeometry(0.014, 0.03, 0.03), black, -0.066, 0.1, 0.0); // starter cord grip
+      // front handle: a loop over the top and down the saw's left side (where the left hand holds it)
+      const wrap = add(g, new THREE.TorusGeometry(0.09, 0.012, 6, 20, Math.PI), black, 0, 0.2, 0.04);
+      wrap.rotation.set(Math.PI / 2, 0, -Math.PI / 2);
+      // hand guard: a plate in front of the front handle, on the left
+      const guard = add(g, new THREE.BoxGeometry(0.09, 0.012, 0.12), black, 0.05, 0.27, 0.0);
+      guard.rotation.x = 0.3;
       // bar with a rounded nose
       add(g, new THREE.BoxGeometry(0.009, 0.52, 0.07), steel, 0, 0.56, 0.1);
       const nose = add(g, new THREE.CylinderGeometry(0.035, 0.035, 0.009, 16), steel, 0, 0.82, 0.1);
