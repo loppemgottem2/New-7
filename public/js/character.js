@@ -545,7 +545,7 @@ export function flashRig(rig) {
   // no red hit flash
 }
 
-const ACTION_DUR = { swing: 0.45, punch: 0.35, grenade: 0.6, use: 0.9, lift: 0.6, wave: 1.2, block: 0.7 };
+const ACTION_DUR = { swing: 0.45, punch: 0.35, grenade: 0.6, use: 0.9, lift: 0.6, wave: 1.2, block: 0.7, pull: 0.24 };
 export function actionDuration(a) { return ACTION_DUR[a] || 0.5; }
 
 export function startAction(rig, action) {
@@ -613,19 +613,20 @@ export function animateRig(rig, dt) {
   if (rig.held) {
     // held upright normally; during a swing the weapon swings out in line with the arm so it reaches forward
     // a flashlight points forward like a real one; a chainsaw's bar is held level, straight out in front
-    let rx = rig.heldType === 'flashlight' ? 2.95 : rig.heldType === 'chainsaw' ? 3.45 : Math.PI / 2;
+    let rx = rig.heldType === 'flashlight' ? 2.95 : rig.heldType === 'chainsaw' ? 2.6 : Math.PI / 2;
     if (a.action === 'swing' && rig.heldType !== 'chainsaw') { // (a chainsaw always stays pointed forward)
       const p = a.actionP;
       const k = p < 0.25 ? p / 0.25 : p < 0.72 ? 1 : Math.max(0, 1 - (p - 0.72) / 0.28);
       rx += (2.9 - rx) * k;
     }
     rig.held.rotation.x = rx;
+    rig.held.rotation.z = rig.heldType === 'chainsaw' ? 0.3 : 0;
   }
   if (a.hold && rig.heldType === 'chainsaw' && !a.action) {
     // held out in front with both hands: right on the rear grip, left on the front handle (fitted so the hands
-    // actually sit on the handles and the bar is level)
-    rsx = -0.7; rex = -1.0; rsz = 0.5;
-    lsx = -1.3; lex = 0; lsz = -0.1;
+    // actually sit on the handles and the bar points straight ahead, tipped a little up)
+    rsx = -0.6; rex = -0.7; rsz = 0.8;
+    lsx = -1.3; lex = -0.25; lsz = 0.05;
   }
   if (a.crouch > 0.5 && !a.action) {
     const cw = moving ? Math.sin(a.phase) * 0.25 : 0;
@@ -673,6 +674,13 @@ export function animateRig(rig, dt) {
       case 'use': {
         const e = Math.sin(Math.min(1, p) * Math.PI);
         rsx = -0.5 - e * 1.0; rex = -0.5 - e * 1.6; rsz = 0.3 * e;
+        break;
+      }
+      case 'pull': {
+        // yanking a chainsaw's starter cord: the left hand snaps back and up
+        const e = Math.sin(Math.min(1, p) * Math.PI);
+        lsx = -0.9 + e * 0.9; lex = -1.3 + e * 0.9; lsz = 0.25 + e * 0.35;
+        spineY -= e * 0.2;
         break;
       }
       case 'block': {

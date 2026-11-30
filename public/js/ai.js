@@ -17,7 +17,7 @@ export const TYPES = {
   neighbor: { name: 'The Neighbor' },
 };
 export const TYPE_CODES = ['neighbor'];
-const ACTIONS = [null, 'swing', 'lift', 'use', 'punch', 'block'];
+const ACTIONS = [null, 'swing', 'lift', 'use', 'punch', 'block', 'pull'];
 const STRIKE_WIN = { swing: [0.3, 0.72], punch: [0.2, 0.6] };
 const RUN = 5.2; // same as the player's run
 const FOV = 2.0; // ~115 degrees in front of him
@@ -436,8 +436,25 @@ export class Intruder {
       this.lit = true;
       return;
     }
-    // his chainsaw: running while he's after you, off otherwise
-    this.lit = this.heldItem === 'chainsaw' && (this.state === 'chase' || this.state === 'window' || this.state === 'search');
+    // his chainsaw works like yours: when he goes after you he pull-starts it (2 or 3 tugs on the cord) and only
+    // then does it run; when he gives up he switches it off
+    if (this.heldItem === 'chainsaw') {
+      const want = this.state === 'chase' || this.state === 'window' || this.state === 'search';
+      if (want && !this.lit) {
+        if (this.pullN === undefined) {
+          this.pullN = Math.random() < 0.5 ? 2 : 3; this.pullT = 0;
+          this.game.bcast({ e: 'fx', k: 'sawstart', n: this.pullN, x: +this.x.toFixed(1), z: +this.z.toFixed(1) });
+        }
+        this.pullT -= dt;
+        if (this.pullT <= 0) {
+          if (this.pullN > 0) { this.act('pull'); this.pullN--; this.pullT = 0.24; }
+          else { this.lit = true; this.pullN = undefined; }
+        }
+      } else if (!want && this.lit) {
+        this.lit = false; this.pullN = undefined;
+        this.game.bcast({ e: 'fx', k: 'sawstop', x: +this.x.toFixed(1), z: +this.z.toFixed(1) });
+      }
+    } else { this.lit = false; this.pullN = undefined; }
     if (this.cd > 0) return;
     if (held.kind === 'heal') {
       // a first aid kit when he's hurt; a soda when he's a bit hurt, or now and then just because
@@ -606,6 +623,8 @@ export class Intruder {
 
   /** Swing whatever he's holding (or his fist) at the target. */
   strikeAt(tgt, dt) {
+    // still pulling the cord: he waits for it to catch
+    if (this.heldItem === 'chainsaw' && !this.lit && this.pullN !== undefined) { this.stop(); this.face(tgt.x, tgt.z, dt, 12); return; }
     // a running chainsaw isn't swung: he pushes the bar into you and it cuts on contact (see sawContact)
     if (this.heldItem === 'chainsaw' && this.lit) {
       this.aimAt(tgt);

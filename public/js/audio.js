@@ -157,10 +157,10 @@ export function sawEngine() {
 
 export const sfx = {
   /** Pull-starting a chainsaw: `pulls` tugs on the cord (the last one catches). Returns when it catches (s). */
-  sawStart(pulls = 2) {
+  sawStart(pulls = 2, dist = 0) {
     const gap = 0.24, caught = pulls * gap - 0.04;
     if (!ctx) return caught;
-    const d = out(0.8, 0, 0.3);
+    const d = out(0.8, dist, 0.3);
     for (let i = 0; i < pulls; i++) {
       noise({ t: i * gap, type: 'bandpass', f: jitter(1450), f2: 620, q: 1.5, dur: 0.17, gain: 0.18, dest: d }); // the cord
       if (i < pulls - 1) tone({ t: i * gap + 0.1, f: 60, f2: 45, dur: 0.1, gain: 0.05, type: 'sawtooth', dest: d }); // a cough
@@ -169,9 +169,9 @@ export const sfx = {
     return caught;
   },
   /** Switching it off: the engine sputters down. */
-  sawStop() {
+  sawStop(dist = 0) {
     if (!ctx) return;
-    const d = out(0.7, 0, 0.3);
+    const d = out(0.7, dist, 0.3);
     tone({ f: 95, f2: 40, dur: 0.45, gain: 0.07, type: 'sawtooth', dest: d });
   },
   click() { if (!ctx) return; noise({ type: 'bandpass', f: 3200, q: 2, dur: 0.018, gain: 0.08, dest: out(1, 0, 0) }); },

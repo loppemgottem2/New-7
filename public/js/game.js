@@ -16,7 +16,7 @@ const STRIKE = { swing: [0.3, 0.72], punch: [0.2, 0.6] };
 
 const INV_SIZE = HOTBAR + BAG;
 const GRAV = 20;
-const ACTS = ['swing', 'punch', 'grenade', 'use', 'wave'];
+const ACTS = ['swing', 'punch', 'grenade', 'use', 'wave', 'pull'];
 const SNAP_RATE = 0.1;
 const STATE_RATE = 1 / 12;
 const _v = new THREE.Vector3();
@@ -370,6 +370,8 @@ export class Game {
         else if (e.k === 'crash') sfx.crash(d);
         else if (e.k === 'alert') sfx.alert(d);
         else if (e.k === 'clear') sfx.clear();
+        else if (e.k === 'sawstart') sfx.sawStart(e.n || 2, d);
+        else if (e.k === 'sawstop') sfx.sawStop(d);
         else if (e.k === 'pin') { if (d < 15) sfx.pin(); }
         break;
       }
@@ -973,7 +975,11 @@ export class Game {
     if (def.motor) {
       // 2 or 3 pulls on the cord, then it catches (it only runs and cuts from then on)
       me.sawOn = !me.sawOn;
-      if (me.sawOn) { me.sawWarm = sfx.sawStart(Math.random() < 0.5 ? 2 : 3); me.cd = me.sawWarm + 0.1; } else { sfx.sawStop(); me.cd = 0.4; }
+      if (me.sawOn) {
+        const pulls = Math.random() < 0.5 ? 2 : 3;
+        me.sawWarm = sfx.sawStart(pulls); me.cd = me.sawWarm + 0.1;
+        for (let i = 0; i < pulls; i++) setTimeout(() => { if (this.running && me.sawOn) this.act('pull'); }, i * 240); // a tug on the cord each time
+      } else { sfx.sawStop(); me.cd = 0.4; }
       return;
     }
     switch (def.kind) {

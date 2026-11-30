@@ -75,7 +75,8 @@ Every house has one intruder: **the Neighbor**, an old to middle-aged man in a b
 - **Spotted on his property** (the house or the yard): "I FOUND YOU!" He goes for the strongest weapon he can get (he'll
   run back to the tool room for it rather than settle for something weak, and never takes the broom unless it's all
   that's left), and grabs a good weapon lying right by him, like one he just threw at you. His chainsaw runs while
-  he's after you: he doesn't swing it, he pushes the bar into you and it cuts on contact. He grabs a better weapon if he runs past one mid-chase. Getting a weapon always comes
+  he's after you: he pull-starts it (2 or 3 tugs on the cord) once he's after you, doesn't swing it but pushes the bar into you and it
+  cuts on contact, and switches it off when he gives up. He grabs a better weapon if he runs past one mid-chase. Getting a weapon always comes
   first (he never fights with his fists unless there's no weapon anywhere). Then he chases you at your running speed,
   unlocks doors and follows you out of the house. With a grenade he backs off if you're too close, pulls the pin and
   throws it, then goes for another weapon. Lose him and he runs to the last place he saw you, then on in the direction
