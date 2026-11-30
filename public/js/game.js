@@ -346,7 +346,7 @@ export class Game {
       case 'give': {
         if (!host) return;
         const left = this.addToInventory(e.type, e.count || 1);
-        if (e.type === 'chainsaw' && e.lit && this.heldType() === 'chainsaw') this.me.sawOn = true;
+        if (e.type === 'chainsaw' && e.lit) sfx.sawStop(); // a running saw stops once you've got it again
         sfx.pickup();
         this.hud.toast(`Picked up ${ITEMS[e.type]?.name || e.type}`, '', 1500);
         if (left > 0) this.requestDrop(e.type, left);
@@ -879,7 +879,7 @@ export class Game {
     if (!this.running) return;
     this.me.sel = this.me.sel === i ? -1 : i;
     if (this.heldType() !== 'flashlight') this.me.flashlight = false;
-    if (this.heldType() !== 'chainsaw' && this.me.sawOn) { this.me.sawOn = false; sfx.sawStop(); }
+    this.syncSaw();
     sfx.click();
     this.renderInv();
   }
@@ -896,7 +896,7 @@ export class Game {
       inv[a] = B; inv[b] = A;
     }
     if (this.heldType() !== 'flashlight') this.me.flashlight = false;
-    if (this.heldType() !== 'chainsaw' && this.me.sawOn) { this.me.sawOn = false; sfx.sawStop(); }
+    this.syncSaw();
     this.renderInv();
   }
   dropSlot(i) {
@@ -904,7 +904,7 @@ export class Game {
     if (!s) return;
     this.me.inv[i] = null;
     if (this.heldType() !== 'flashlight') this.me.flashlight = false;
-    if (this.heldType() !== 'chainsaw' && this.me.sawOn) { this.me.sawOn = false; sfx.sawStop(); }
+    this.syncSaw();
     this.renderInv();
     this.requestDrop(s.type, s.count);
   }
@@ -973,13 +973,13 @@ export class Game {
     const type = this.heldType();
     const def = type ? ITEMS[type] : FIST;
     if (def.motor) {
-      // 2 or 3 pulls on the cord, then it catches (it only runs and cuts from then on)
-      me.sawOn = !me.sawOn;
-      if (me.sawOn) {
-        const pulls = Math.random() < 0.5 ? 2 : 3;
-        me.sawWarm = sfx.sawStart(pulls); me.cd = me.sawWarm + 0.1;
-        for (let i = 0; i < pulls; i++) setTimeout(() => { if (this.running && me.sawOn) this.act('pull'); }, i * 240); // a tug on the cord each time
-      } else { sfx.sawStop(); me.cd = 0.4; }
+      // the action button only starts it: 2 or 3 pulls on the cord, then it catches and runs. There's no
+      // switching it off with the button (it disappears while the saw runs); see syncSaw for how it stops
+      if (me.sawOn) return;
+      me.sawOn = true;
+      const pulls = Math.random() < 0.5 ? 2 : 3;
+      me.sawWarm = sfx.sawStart(pulls); me.cd = me.sawWarm + 0.1;
+      for (let i = 0; i < pulls; i++) setTimeout(() => { if (this.running && me.sawOn) this.act('pull'); }, i * 240); // a tug on the cord each time
       return;
     }
     switch (def.kind) {
@@ -1110,6 +1110,18 @@ export class Game {
     return { A, B, r: 0.085 };
   }
 
+  /**
+   * A running chainsaw keeps running when you put it away (switch to another slot); it only stops when you
+   * take it back in hand, and then you can start it again. No chainsaw left on you: nothing is running.
+   */
+  syncSaw() {
+    const me = this.me;
+    if (!me.sawOn) { me.sawUnheld = false; return; }
+    if (!me.inv.some((s) => s && s.type === 'chainsaw')) { me.sawOn = false; me.sawUnheld = false; return; }
+    if (this.heldType() !== 'chainsaw') me.sawUnheld = true;
+    else if (me.sawUnheld) { me.sawOn = false; me.sawUnheld = false; me.sawWarm = 0; sfx.sawStop(); }
+  }
+
   /** Your running chainsaw cuts whatever its bar touches: the Neighbor, window glass, posts and boards. */
   updateSaw(dt) {
     const me = this.me;
@@ -1142,7 +1154,7 @@ export class Game {
     const me = this.me, here = me.pos, src = new Map();
     const add = (key, x, y, z, rev) => src.set(key, { d: Math.hypot(x - here.x, y - here.y, z - here.z), rev });
     me.sawCutT = Math.max(0, (me.sawCutT || 0) - dt);
-    if (me.sawOn && !(me.sawWarm > 0) && this.heldType() === 'chainsaw' && !me.dead) add('me', here.x, here.y, here.z, me.sawCutT > 0 ? 1 : 0);
+    if (me.sawOn && !(me.sawWarm > 0) && !me.dead) add('me', here.x, here.y, here.z, me.sawCutT > 0 ? 1 : 0);
     for (const r of this.remotes.values()) if (r.sawOn && r.heldWanted === 'chainsaw' && !r.dead) add('r' + r.id, r.x, r.y, r.z, 0.2);
     for (const i of this.intruders.values()) if (i.alive && i.lit && i.heldItem === 'chainsaw') add('n' + i.id, i.x, i.y, i.z, 0.5);
     for (const it of this.items.values()) if (it.type === 'chainsaw' && it.lit) add('i' + it.id, it.x, it.y, it.z, 0.1);
@@ -1991,6 +2003,8 @@ export class Game {
   }
 
   updateHUD(dt) {
+    const sawBusy = this.heldType() === 'chainsaw' && this.me.sawOn && !this.me.dead;
+    if (sawBusy !== this._atkHidden) { this._atkHidden = sawBusy; const b = document.getElementById('btn-attack'); if (b) b.style.visibility = sawBusy ? 'hidden' : ''; if (sawBusy) this.hud.input.attack = false; }
     const hud = this.hud, me = this.me;
     hud.setHealth(me.hp);
     // wave text
